@@ -2,6 +2,8 @@
 
 A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) plugin that gives each of your laptops its own key. You make an invite link in the management panel, open it on the laptop, and run one command there. The laptop gets a new command (`bolt` by default) that runs Claude Code through your proxy. You can see how much each device uses, and cut any one of them off with a click.
 
+**Website:** [akhilasuraj.github.io/cliproxy-device-invites](https://akhilasuraj.github.io/cliproxy-device-invites/)
+
 This is stage 1 of the plugin. Automatic Cloudflare Tunnel setup and a status line for devices are planned but are not in this version (see [What isn't in this version](#what-isnt-in-this-version)).
 
 ## Why
@@ -18,24 +20,22 @@ With Device Invites each device has its own key. The plugin checks it on every r
 
 ## Install
 
-### From the plugin store
-
-1. **Turn on plugins.** Open **Config Panel**, turn on **Enable Plugin System** and click **Save changes**.
-2. **Install it.** Open **Plugins**, switch to the **Store** tab, find **Device Invites** and click **Install**. Accept the warning the panel shows for plugins not published by the CLIProxyAPI team.
-3. **Set the public address.** On the **Installed** tab click **Edit config** and set `public_url` (see [Settings](#settings)).
-4. **Open the page.** Choose **Device Invites** under **Plugins** in the panel's menu.
+Device Invites is not in the CLIProxyAPI plugin store yet. A store listing is planned. For now, install it by hand.
 
 ### By hand
 
-1. Download `device-invites_<version>_<os>_<arch>.zip` for your platform from [Releases](https://github.com/akhilasuraj/cliproxy-device-invites/releases). You can check it against `checksums.txt`.
-2. Unzip it. It contains one file: `device-invites.dll`, `.so` or `.dylib`.
-3. Put it in your plugins folder (`plugins.dir`, `plugins` by default).
-4. Turn on the plugin in `config.yaml`, as below, and restart CLIProxyAPI.
+1. **Turn on plugins.** In the management panel, open **Config Panel**, turn on **Enable Plugin System** and click **Save changes**. Or set `plugins.enabled: true` in `config.yaml`, as below.
+2. Download `device-invites_<version>_<os>_<arch>.zip` for your platform from [Releases](https://github.com/akhilasuraj/cliproxy-device-invites/releases). You can check it against `checksums.txt`.
+3. Unzip it. It contains one file: `device-invites.dll`, `.so` or `.dylib`.
+4. Put it in your plugins folder (`plugins.dir`, `plugins` by default).
+5. Turn on the plugin and set `public_url` in `config.yaml`, as below, and restart CLIProxyAPI.
+6. **Open the page.** Choose **Device Invites** under **Plugins** in the panel's menu.
 
 ### Settings
 
 ```yaml
 plugins:
+  enabled: true
   configs:
     device-invites:
       enabled: true
@@ -144,7 +144,7 @@ Then revoke the device in the panel, so the key is dead even if a copy remains.
 
 ## Uninstall the plugin
 
-If you installed from the store, click **Delete** on the Plugins page. Otherwise delete the library from your plugins folder and remove the `device-invites` block from `plugins.configs` (or set `enabled: false`). Device keys stop working at once. Optionally delete the data folder.
+Remove the `device-invites` block from `plugins.configs` (or set `enabled: false`) and delete the library from your plugins folder. Device keys stop working at once. Optionally delete the data folder.
 
 ## Compatibility
 

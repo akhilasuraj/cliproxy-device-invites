@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Device Invites: a key for each laptop on your CLIProxyAPI</title>
+<meta name="description" content="Free MIT plugin for CLIProxyAPI. Invite a laptop with a one-time link, give it its own key and a command that runs Claude Code through your proxy, see its usage, and revoke it with a click.">
+<link rel="canonical" href="https://akhilasuraj.github.io/cliproxy-device-invites/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1b18" media="(prefers-color-scheme: dark)">
+<meta name="author" content="Akhila Abesinghe">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Device Invites">
+<meta property="og:title" content="Device Invites: a key for each laptop on your CLIProxyAPI">
+<meta property="og:description" content="Free MIT plugin for CLIProxyAPI. Invite a laptop with a one-time link, give it its own key, see its usage and revoke it with a click.">
+<meta property="og:url" content="https://akhilasuraj.github.io/cliproxy-device-invites/">
+<meta property="og:image" content="https://akhilasuraj.github.io/cliproxy-device-invites/assets/screenshot-light.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="900">
+<meta property="og:image:alt" content="The plugin's Devices page: four laptops with their status, last use and tokens used this week.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Device Invites: a key for each laptop on your CLIProxyAPI">
+<meta name="twitter:description" content="Free MIT plugin for CLIProxyAPI. Invite a laptop with a one-time link, give it its own key, and revoke it with a click.">
+<meta name="twitter:image" content="https://akhilasuraj.github.io/cliproxy-device-invites/assets/screenshot-light.png">
+<meta name="twitter:image:alt" content="The plugin's Devices page: four laptops with their status, last use and tokens used this week.">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Device Invites",
+  "alternateName": "device-invites",
+  "description": "A CLIProxyAPI plugin that gives each laptop its own key. Invite a device with a one-time link, run one command on it, and it gets a command that runs Claude Code through your proxy. See each device's usage and revoke any one of them.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows, macOS, Linux",
+  "softwareVersion": "0.1.0",
+  "url": "https://akhilasuraj.github.io/cliproxy-device-invites/",
+  "downloadUrl": "https://github.com/akhilasuraj/cliproxy-device-invites/releases",
+  "codeRepository": "https://github.com/akhilasuraj/cliproxy-device-invites",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "screenshot": "https://akhilasuraj.github.io/cliproxy-device-invites/assets/screenshot-light.png",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Person", "name": "Akhila Abesinghe", "url": "https://github.com/akhilasuraj" }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Do the laptops need a VPN, Tailscale or an account?",
+      "acceptedAnswer": { "@type": "Answer", "text": "No. A laptop needs Claude Code and one setup command: bash with curl on Linux and macOS, or PowerShell on Windows. No admin rights or sudo, and no login anywhere. It reaches your proxy at its public HTTPS address." }
+    },
+    {
+      "@type": "Question",
+      "name": "Does it change the laptop's normal claude command?",
+      "acceptedAnswer": { "@type": "Answer", "text": "No. Setup adds a separate command (bolt by default) with its own Claude Code folder. Plain claude and its settings and login are left alone, so a laptop with its own Claude subscription keeps using it." }
+    },
+    {
+      "@type": "Question",
+      "name": "Do my proxy's own API keys keep working?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. Device keys are checked alongside your api-keys, never instead of them. The plugin never blocks a request that doesn't use a device key, even if the plugin itself fails." }
+    },
+    {
+      "@type": "Question",
+      "name": "How quickly does revoking a device work?",
+      "acceptedAnswer": { "@type": "Answer", "text": "On its next request, which gets 401 This device's access was revoked. The device stays in your list so you can see what happened. To let it back in, send a new invite or use Re-invite." }
+    },
+    {
+      "@type": "Question",
+      "name": "Can a device tell which Claude account it used?",
+      "acceptedAnswer": { "@type": "Answer", "text": "No. For requests made with a device key the plugin removes the anthropic-organization-id response header, for normal and streamed replies. Accounts appear as letters, and which letter means which account is shown only on your panel page. This covers successful responses; keep the proxy's passthrough-headers setting off (the default) so error replies don't carry it either." }
+    },
+    {
+      "@type": "Question",
+      "name": "What if an invite link ends up in the wrong hands?",
+      "acceptedAnswer": { "@type": "Answer", "text": "An invite works once and expires after 30 minutes. Opening the invite page doesn't use it up, because chat apps open links to preview them. Fetching the setup script does. You can cancel a pending invite, and revoke a device at any time." }
+    },
+    {
+      "@type": "Question",
+      "name": "Why don't Cloudflare quick tunnels work?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Quick tunnels on trycloudflare.com don't support streaming, and Claude Code streams everything. Use a Cloudflare Tunnel on your own domain, or any other public HTTPS address you already have." }
+    },
+    {
+      "@type": "Question",
+      "name": "Is it in the CLIProxyAPI plugin store?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Not yet. A store listing is planned. For now, download the library from GitHub Releases and install it by hand." }
+    },
+    {
+      "@type": "Question",
+      "name": "Which platforms does it run on?",
+      "acceptedAnswer": { "@type": "Answer", "text": "The plugin runs on Windows, macOS and Linux, on amd64 and arm64, with CLIProxyAPI v8.1.12 or newer. Setup scripts are for Windows (PowerShell) and for Linux and macOS (bash)." }
+    },
+    {
+      "@type": "Question",
+      "name": "Is it free?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. It is open source under the MIT license." }
+    }
+  ]
+}
+</script>
+
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #faf9f5; --bg-2: #f0eee8;
+  --ink: #2d2a26; --muted: #625c55;
+  --glass: rgb(255 255 255 / .62); --glass-strong: rgb(255 255 255 / .86);
+  --line: rgb(45 42 38 / .11); --shadow: rgb(45 42 38 / .13);
+  --lavender: #c9b8ff; --mint: #a6ead0; --peach: #ffcfae; --pink: #ffb6ca; --sky: #b7dcff; --butter: #fff0a6;
+  --ok: #7fd9b5; --wait: #c9b8ff; --off: #ff8fab;
+  --btn-ink: #2d2a26; --focus: #2d2a26; --link: #5a43b8;
+  --code-bg: #2d2a26; --code-ink: #f6f4f1;
+  --blob-opacity: .34;
+  --font: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  --spring: linear(0, .016 .5%, .06 1%, .226 2%, 1.116 5.4%, 1.375 6.6%, 1.527 7.7%, 1.565 8.2%, 1.585 8.8%, 1.581 9.3%, 1.559 9.8%, 1.458 10.9%, .937 14.3%, .784 15.5%, .693 16.6%, .67 17.1%, .657 17.7%, .671 18.7%, .729 19.8%, 1.042 23.3%, 1.13 24.5%, 1.182 25.6%, 1.201 26.7%, 1.192 27.7%, 1.156 28.8%, .977 32.2%, .925 33.4%, .894 34.5%, .882 35.6%, .887 36.6%, .907 37.7%, 1.045 42.4%, 1.069 44.5%, 1.059 46.3%, .979 50.9%, .96 53.4%, .966 55.3%, 1.013 59.9%, 1.024 62.3%, .986 71.2%, 1.008 79.9%, .995 88.9%, 1);
+  --wrap: 68rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1d1b18; --bg-2: #151412;
+    --ink: #f6f4f1; --muted: #c9c3bb;
+    --glass: rgb(42 39 35 / .7); --glass-strong: rgb(46 42 38 / .92);
+    --line: rgb(246 244 241 / .1); --shadow: rgb(0 0 0 / .42);
+    --lavender: #a898e0; --mint: #6fc7a4; --peach: #e3a27f; --pink: #e08ea4; --sky: #86afd8; --butter: #d6c46a;
+    --ok: #6fcfa8; --wait: #a898e0; --off: #ee839d;
+    --btn-ink: #151412; --focus: #f6f4f1; --link: #cfc2ff;
+    --code-bg: #12110f;
+    --blob-opacity: .14;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html {
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  background: var(--bg-2);
+  scroll-padding-top: 6.5rem;
+  scrollbar-color: var(--lavender) transparent;
+}
+body {
+  margin: 0; min-height: 100dvh;
+  color: var(--ink);
+  background: linear-gradient(160deg, var(--bg), var(--bg-2));
+  font: 1rem/1.6 var(--font);
+  overflow-wrap: break-word;
+}
+img { max-width: 100%; height: auto; display: block; }
+a { color: var(--link); text-underline-offset: .18em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 12px; }
+h1, h2, h3 { line-height: 1.2; text-wrap: balance; margin: 0 0 .6em; letter-spacing: -.01em; }
+h2 { font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.1rem); }
+h3 { font-size: 1.1rem; }
+p { margin: 0 0 1em; text-wrap: pretty; }
+code { font-family: var(--mono); font-size: .9em; background: var(--glass-strong); border: 1px solid var(--line); padding: .05em .4em; border-radius: 8px; }
+
+.skip { position: absolute; left: 1rem; top: -5rem; z-index: 20; background: var(--glass-strong); color: var(--ink); padding: .5rem 1rem; border-radius: 999px; }
+.skip:focus { top: 1rem; }
+
+/* Floating pastel blobs */
+.blobs { position: fixed; inset: 0; z-index: -1; overflow: clip; pointer-events: none; }
+.blobs i { position: absolute; border-radius: 50%; filter: blur(36px); opacity: var(--blob-opacity); }
+.blobs i:nth-child(1) { width: 320px; height: 320px; background: var(--mint); top: -80px; right: -40px; --dx: -60px; --dy: 40px; --t: 27s; }
+.blobs i:nth-child(2) { width: 270px; height: 270px; background: var(--lavender); top: 34%; left: -80px; --dx: 50px; --dy: 60px; --t: 32s; }
+.blobs i:nth-child(3) { width: 220px; height: 220px; background: var(--pink); bottom: -60px; right: 20%; --dx: -70px; --dy: -50px; --t: 24s; }
+.blobs i:nth-child(4) { width: 180px; height: 180px; background: var(--sky); top: 14%; left: 40%; --dx: 40px; --dy: 60px; --t: 36s; }
+.blobs i:nth-child(5) { width: 140px; height: 140px; background: var(--peach); bottom: 16%; left: 20%; --dx: 40px; --dy: -40px; --t: 29s; }
+@media (prefers-reduced-motion: no-preference) {
+  .blobs i { animation: drift var(--t) ease-in-out infinite alternate; }
+}
+@keyframes drift { to { translate: var(--dx) var(--dy); scale: 1.12; } }
+
+.wrap { width: min(100% - 2rem, var(--wrap)); margin-inline: auto; }
+section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
+.lead { font-size: 1.125rem; color: var(--muted); max-width: 46rem; }
+.glass {
+  background: var(--glass); border: 1px solid var(--line); border-radius: 28px;
+  -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: 0 18px 40px -24px var(--shadow);
+}
+.chip { display: inline-block; font-size: .82rem; font-weight: 700; padding: .2rem .75rem; border-radius: 999px; background: var(--glass-strong); border: 1px solid var(--line); }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+
+/* Sticky glass header */
+.bar { position: sticky; top: 0; z-index: 10; container-type: scroll-state; container-name: bar; padding-top: 12px; }
+.bar-inner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem;
+  padding: .6rem .75rem .6rem 1rem; border-radius: 28px;
+  background: var(--glass); border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  transition: box-shadow .3s, background-color .3s;
+}
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .bar-inner, .glass { background: var(--glass-strong); }
+}
+@container bar scroll-state(stuck: top) {
+  .bar-inner { background: var(--glass-strong); box-shadow: 0 12px 32px -12px var(--shadow); }
+}
+.brand { display: flex; align-items: center; gap: .6rem; font-weight: 800; color: var(--ink); text-decoration: none; }
+.logo {
+  flex: none; position: relative; width: 34px; height: 34px; border-radius: 50%;
+  background: conic-gradient(from 200deg, var(--lavender), var(--pink), var(--peach), var(--mint), var(--sky), var(--lavender));
+  box-shadow: inset 0 -6px 12px rgb(0 0 0 / .08), 0 6px 16px -6px var(--shadow);
+}
+.logo::after {
+  content: ""; position: absolute; right: -1px; top: -1px; width: 11px; height: 11px; border-radius: 50%;
+  background: var(--ok); border: 2px solid var(--bg);
+}
+.bar nav ul { display: flex; flex-wrap: wrap; gap: .1rem .25rem; list-style: none; margin: 0; padding: 0; font-size: .95rem; }
+.bar nav a { display: inline-block; padding: .3rem .65rem; border-radius: 999px; color: var(--ink); text-decoration: none; font-weight: 600; }
+.bar nav a:hover { background: var(--glass-strong); text-decoration: underline; }
+@media (max-width: 40rem) {
+  .bar-inner { flex-wrap: nowrap; padding-inline: .6rem .4rem; }
+  .bar nav li:is(:nth-child(1), :nth-child(2), :nth-child(4)) { display: none; }
+  .bar nav ul { flex-wrap: nowrap; }
+  .bar nav a { padding-inline: .5rem; }
+}
+@media (max-width: 22rem) { .brand { font-size: .9rem; gap: .4rem; white-space: nowrap; } .bar nav a { padding-inline: .3rem; font-size: .9rem; } .bar-inner { gap: .25rem; padding-inline: .5rem .3rem; } .logo { width: 28px; height: 28px; } }
+
+/* Buttons */
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1.75rem 1.25rem; }
+.btn {
+  appearance: none; border: 0; cursor: pointer; font: inherit; font-weight: 800; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  min-height: 48px; padding: .7rem 1.5rem; border-radius: 999px; color: var(--btn-ink);
+  background: linear-gradient(135deg, var(--lavender), var(--pink));
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / .45), 0 8px 18px -8px var(--shadow);
+  transition: scale .3s ease-out;
+  transition-timing-function: var(--spring);
+}
+.btn.ghost { background: var(--glass-strong); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line), 0 8px 18px -10px var(--shadow); }
+.btn:hover { text-decoration: underline; text-underline-offset: .2em; }
+@media (prefers-reduced-motion: no-preference) {
+  .btn { transition-duration: .8s; }
+  .btn:hover { scale: 1.06; }
+  .btn:active { scale: .96; }
+}
+
+/* Device tile (decorative): a little laptop, a name and a status dot */
+.device {
+  display: flex; align-items: center; gap: .8rem; padding: .75rem 1rem .75rem .8rem; border-radius: 22px;
+  background: var(--glass-strong); border: 1px solid var(--line); box-shadow: 0 12px 28px -16px var(--shadow);
+  font-size: .92rem; line-height: 1.3; min-width: 0;
+}
+.device b { display: block; font-weight: 800; }
+.device small { display: block; color: var(--muted); font-size: .8rem; }
+.device > span:nth-child(2) { flex: 1; min-width: 0; }
+.lap { --tone: var(--lavender); position: relative; flex: none; width: 40px; height: 32px; }
+.lap::before {
+  content: ""; position: absolute; left: 5px; right: 5px; top: 3px; height: 21px; border-radius: 5px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 70%, white), var(--tone));
+  border: 2.5px solid var(--ink);
+}
+.lap::after { content: ""; position: absolute; left: 0; right: 0; bottom: 3px; height: 5px; border-radius: 0 0 6px 6px; background: var(--ink); }
+.dot { --tone: var(--ok); position: relative; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 28%, transparent); }
+.dot.wait { --tone: var(--wait); }
+.dot.off { --tone: var(--off); }
+@media (prefers-reduced-motion: no-preference) {
+  .dot:not(.off)::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--tone); animation: ping 2.6s ease-out infinite; }
+  .dot.wait::after { animation-delay: 1.1s; }
+}
+@keyframes ping { from { scale: 1; opacity: .7; } to { scale: 2.8; opacity: 0; } }
+.device.revoked { opacity: .62; }
+.device.revoked b { text-decoration: line-through; text-decoration-thickness: 2px; }
+
+/* Hero */
+.hero { padding-top: clamp(2rem, 1rem + 4vw, 4rem); }
+.hero-grid { display: grid; gap: 2rem; align-items: center; }
+@media (min-width: 56rem) { .hero-grid { grid-template-columns: minmax(0, 1fr) auto; } }
+.hero h1 { font-size: clamp(2rem, 1.3rem + 3vw, 3.4rem); letter-spacing: -.02em; max-width: 20ch; margin-top: .9rem; }
+.hero .lead { font-size: clamp(1.08rem, 1rem + .4vw, 1.28rem); }
+.hero-art { display: none; position: relative; width: 19rem; height: 15rem; }
+@media (min-width: 56rem) { .hero-art { display: block; } }
+.hero-art .device { position: absolute; width: 15.5rem; }
+.hero-art .device:nth-child(1) { left: 0; top: 0; rotate: -3deg; }
+.hero-art .device:nth-child(2) { right: 0; top: 5rem; rotate: 2deg; }
+.hero-art .device:nth-child(3) { left: 1.5rem; bottom: 0; rotate: -1deg; }
+.hero-art .device:nth-child(2) .lap { --tone: var(--mint); }
+.hero-art .device:nth-child(3) .lap { --tone: var(--pink); }
+
+.shot { margin: clamp(2rem, 1rem + 3vw, 3.25rem) 0 0; padding: clamp(.5rem, .3rem + 1vw, .9rem); border-radius: 32px; }
+.shot picture img { width: 100%; aspect-ratio: 4 / 3; border-radius: 24px; background: var(--bg); }
+.shot figcaption { font-size: .9rem; color: var(--muted); margin: .7rem 0 .2rem; text-align: center; }
+
+/* Problem */
+.panel { padding: clamp(1.4rem, 1rem + 2.5vw, 2.75rem); border-radius: 32px; }
+.split { display: grid; gap: 2rem; align-items: center; }
+@media (min-width: 52rem) { .split { grid-template-columns: 1.15fr 1fr; gap: 3rem; } }
+.compare { display: grid; gap: .9rem; margin: 0; padding: 0; list-style: none; }
+.compare > li { padding: 1rem; border-radius: 24px; background: color-mix(in srgb, var(--glass-strong) 60%, transparent); border: 1px dashed var(--line); }
+.compare h3 { font-size: .82rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: .7rem; }
+.compare .stack { display: grid; gap: .5rem; }
+.compare .device { padding-block: .55rem; }
+
+/* How it works */
+.rules { counter-reset: rule; list-style: none; padding: 0; margin: 2rem 0 0; display: grid; gap: 1rem; }
+@media (min-width: 52rem) { .rules { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.rules li { counter-increment: rule; position: relative; padding: 4.4rem 1.4rem 1.4rem; border-radius: 28px; }
+.rules li::before {
+  content: counter(rule); position: absolute; left: 1.3rem; top: 1.3rem;
+  width: 2.4rem; height: 2.4rem; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 800; color: #2d2a26; background: var(--lavender);
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / .45);
+}
+.rules li:nth-child(2)::before { background: var(--peach); }
+.rules li:nth-child(3)::before { background: var(--mint); }
+.rules h3 { margin-bottom: .4rem; }
+.rules p { margin: 0; color: var(--muted); }
+
+/* Features */
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); margin-top: 2rem; }
+.card { padding: 1.4rem; border-radius: 28px; }
+.icon {
+  --tone: var(--lavender); display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: .9rem; border-radius: 50%;
+  color: #2d2a26; background: linear-gradient(150deg, color-mix(in srgb, var(--tone) 55%, white), var(--tone));
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / .45), 0 8px 20px -10px var(--shadow);
+}
+.icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.t-mint { --tone: var(--mint); } .t-peach { --tone: var(--peach); } .t-pink { --tone: var(--pink); } .t-sky { --tone: var(--sky); } .t-butter { --tone: var(--butter); }
+.card p { margin: 0; color: var(--muted); }
+
+/* Needs */
+.needs { margin-top: 2rem; }
+.needs ul { margin: 0; padding-left: 1.2rem; color: var(--muted); }
+.needs li + li { margin-top: .5rem; }
+.needs strong { color: var(--ink); }
+
+/* Install */
+.steps { list-style: none; padding: 0; margin: 2rem 0 0; display: grid; gap: 1rem; counter-reset: step; }
+.steps > li { counter-increment: step; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; padding: 1.25rem; border-radius: 28px; }
+.steps > li::before {
+  content: counter(step); width: 2.5rem; height: 2.5rem; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 800; color: #2d2a26; background: var(--mint); box-shadow: inset 0 2px 0 rgb(255 255 255 / .45);
+}
+.steps h3 { margin: .45rem 0 .4rem; }
+.steps p { color: var(--muted); }
+.steps p:last-child { margin-bottom: 0; }
+.code { position: relative; margin-top: .75rem; margin-bottom: 1rem; }
+.code:last-child { margin-bottom: 0; }
+@media (max-width: 40rem) { .steps .code { margin-inline-start: -3.5rem; } }
+.code pre {
+  margin: 0; background: var(--code-bg); color: var(--code-ink); border-radius: 22px;
+  padding: 3rem 1.25rem 1.1rem; overflow-x: auto; font: .88rem/1.6 var(--mono); tab-size: 2;
+}
+.code pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+.code .label { position: absolute; left: 1.25rem; top: .95rem; font: 700 .78rem var(--mono); color: #c9c3bb; }
+.copy { position: absolute; right: .6rem; top: .55rem; display: flex; align-items: center; gap: .5rem; }
+.copy-button {
+  min-inline-size: 24px; min-block-size: 32px; padding: .3rem .9rem; border-radius: 999px; cursor: pointer; border: 0;
+  font: 800 .82rem var(--font); color: #2d2a26; background: linear-gradient(135deg, #c9b8ff, #ffb6ca);
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / .45);
+}
+.copy-button[data-copied] { background: #a6ead0; }
+.copy-button[data-failed] { background: #ffb6ca; }
+.copy-button:focus-visible { outline-color: #f6f4f1; }
+.tip { font-size: .8rem; color: var(--code-ink); opacity: 0; transition: opacity .2s; order: -1; }
+.copy-button[data-copied] + .tip, .copy-button[data-failed] + .tip { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
+.note { font-size: .92rem; }
+
+.alt { margin-top: 1rem; border-radius: 24px; }
+.alt summary { list-style: none; cursor: pointer; padding: 1rem 1.25rem; border-radius: 24px; font-weight: 700; }
+.alt summary::-webkit-details-marker { display: none; }
+.alt summary::after { content: ""; display: inline-block; width: .5em; height: .5em; margin-inline-start: .6em; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -.2em; }
+.alt[open] summary::after { rotate: 225deg; translate: 0 .1em; }
+.alt summary:hover { background: var(--glass-strong); }
+.alt > div { padding: 0 1.25rem 1.25rem; }
+.alt p, .alt li { color: var(--muted); }
+.alt ul { padding-left: 1.2rem; margin: 0 0 1em; }
+.alt li + li { margin-top: .4rem; }
+.alt p:last-child { margin-bottom: 0; }
+
+/* Privacy and limits */
+.two { display: grid; gap: 1rem; }
+@media (min-width: 52rem) { .two { grid-template-columns: 1.3fr 1fr; align-items: start; } }
+.privacy ul, .later ul { margin: 0; padding-left: 1.2rem; color: var(--muted); }
+.privacy li + li, .later li + li { margin-top: .5rem; }
+.privacy strong, .later strong { color: var(--ink); }
+.later .chip { margin-bottom: .9rem; background: var(--butter); color: #2d2a26; border-color: transparent; }
+
+/* FAQ */
+.faq { display: grid; gap: .75rem; margin-top: 2rem; max-width: 50rem; }
+.faq details { border-radius: 24px; }
+.faq summary {
+  list-style: none; display: flex; align-items: center; gap: .75ch;
+  padding: 1rem 1.25rem; font-weight: 800; cursor: pointer; border-radius: 24px;
+}
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::before {
+  content: ""; flex: none; width: .65em; height: .65em;
+  border-right: 2.5px solid currentColor; border-bottom: 2.5px solid currentColor;
+  rotate: -45deg; translate: 0 -.05em;
+}
+.faq details[open] > summary::before { rotate: 45deg; translate: 0 -.2em; }
+.faq summary:hover { background: var(--glass-strong); }
+.faq details p { margin: 0; padding: 0 1.25rem 1.15rem 2.6rem; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .faq summary::before { transition: rotate .3s var(--spring), translate .3s; }
+}
+
+/* Footer */
+.site-footer { padding-block: 1rem 2.5rem; font-size: .92rem; color: var(--muted); }
+.site-footer .glass { padding: 1.5rem; display: grid; gap: .9rem; }
+.site-footer ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; }
+.site-footer p { margin: 0; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="blobs" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+
+<header class="bar">
+  <div class="wrap">
+    <div class="bar-inner">
+      <a class="brand" href="./">
+        <span class="logo" aria-hidden="true"></span>
+        <span>Device Invites</span>
+      </a>
+      <nav aria-label="Main">
+        <ul>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#install">Install</a></li>
+          <li><a href="#faq">FAQ</a></li>
+          <li><a href="https://github.com/akhilasuraj/cliproxy-device-invites">GitHub</a></li>
+        </ul>
+      </nav>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" aria-labelledby="title">
+    <div class="wrap">
+      <div class="hero-grid">
+        <div>
+          <h1 id="title">Give each laptop its own key to your CLIProxyAPI</h1>
+          <p class="lead">Device Invites is a plugin for CLIProxyAPI. Make an invite link in the management panel, open it on a laptop and run one command there. The laptop gets a command (<code>bolt</code> by default) that runs Claude Code through your proxy with its own key. See what each device uses, and cut any one of them off with a click.</p>
+          <div class="actions">
+            <a class="btn" href="#install">How to install</a>
+            <a class="btn ghost" href="https://github.com/akhilasuraj/cliproxy-device-invites">View on GitHub</a>
+          </div>
+          <ul class="chips" aria-label="Release details">
+            <li class="chip">Version 0.1.0 (stage 1)</li>
+            <li class="chip">Free, MIT license</li>
+            <li class="chip">Windows, macOS, Linux</li>
+            <li class="chip">amd64 and arm64</li>
+          </ul>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="device"><span class="lap"></span><span><b>Ubuntu ThinkPad</b><small>bolt · mostly on B</small></span><span class="dot"></span></div>
+          <div class="device"><span class="lap"></span><span><b>Office Mac</b><small>zap · waiting for first use</small></span><span class="dot wait"></span></div>
+          <div class="device revoked"><span class="lap"></span><span><b>Old laptop</b><small>bolt · revoked</small></span><span class="dot off"></span></div>
+        </div>
+      </div>
+
+      <figure class="shot glass" id="screenshot">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-dark.webp" type="image/webp">
+          <source media="(prefers-color-scheme: dark)" srcset="assets/screenshot-dark.png">
+          <source srcset="assets/screenshot-light.webp" type="image/webp">
+          <img src="assets/screenshot-light.png" width="1200" height="900" fetchpriority="high"
+               alt="The plugin's Devices tab in the CLIProxyAPI management panel. A summary reads 4 devices: 2 active, 1 waiting for first use, 1 revoked, with the public address claude.example.com. Below, each device is listed with its command, system and main account letter, when it was last used, tokens used this week with a bar, its status, and Re-invite and Revoke buttons. The revoked device is greyed out.">
+        </picture>
+        <figcaption>The Devices tab inside the CLIProxyAPI management panel (example data).</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="problem" aria-labelledby="problem-title">
+    <div class="wrap">
+      <div class="panel glass split">
+        <div>
+          <h2 id="problem-title">One shared key can't tell your laptops apart</h2>
+          <p>If every laptop uses your proxy's one API key, you can't see which of them is doing what. And to cut one off, you have to change the key on all of them.</p>
+          <p>A mesh VPN such as Tailscale solves reachability, but it means installing software and signing in on every device.</p>
+          <p>Device Invites gives each laptop its own key instead. The plugin checks it on every request, and revoking a device takes effect on its next request. Your own keys, and the laptop's plain <code>claude</code>, carry on as before.</p>
+        </div>
+        <ul class="compare" aria-label="Before and after">
+          <li>
+            <h3>One shared key</h3>
+            <div class="stack" aria-hidden="true">
+              <div class="device"><span class="lap"></span><span><b>Every laptop</b><small>same key, same name, same usage</small></span><span class="dot wait"></span></div>
+            </div>
+          </li>
+          <li>
+            <h3>A key for each device</h3>
+            <div class="stack" aria-hidden="true">
+              <div class="device"><span class="lap" style="--tone: var(--mint)"></span><span><b>Work laptop</b><small>own key · active</small></span><span class="dot"></span></div>
+              <div class="device revoked"><span class="lap" style="--tone: var(--pink)"></span><span><b>Lost laptop</b><small>own key · revoked</small></span><span class="dot off"></span></div>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <h2 id="how-title">How it works</h2>
+      <p class="lead">Adding a laptop is three steps. Nothing to install on it beforehand except Claude Code, and no login.</p>
+      <ol class="rules">
+        <li class="glass">
+          <h3>Make an invite</h3>
+          <p>In the panel, open <strong>Device Invites</strong>, enter a name for the device and a command name, and click <strong>Create link</strong>. The link works once and expires after 30 minutes.</p>
+        </li>
+        <li class="glass">
+          <h3>Run one command on the laptop</h3>
+          <p>Open the link on the laptop. The page shows one command for Windows (PowerShell) and one for Linux and macOS (bash), and lets you download the script to read it first. The script ends with a live test and prints <code>SUCCESS</code> or a plain error.</p>
+        </li>
+        <li class="glass">
+          <h3>Type <code>bolt</code></h3>
+          <p>In a new terminal, the new command runs Claude Code through your proxy with the device's own key and its own Claude Code folder. Plain <code>claude</code> is left alone.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="features" aria-labelledby="features-title">
+    <div class="wrap">
+      <h2 id="features-title">Features</h2>
+      <div class="grid">
+        <article class="card glass">
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3M14 9l2 2"/></svg></span>
+          <h3>A key per device</h3>
+          <p>Each laptop gets its own key, checked on every request. It works only as a client key, with no access to management or the panel.</p>
+        </article>
+        <article class="card glass">
+          <span class="icon t-pink" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg></span>
+          <h3>Revoke with a click</h3>
+          <p>A revoked device's next request gets <code>401</code>. It stays in your list, and <strong>Re-invite</strong> gives it a new key while keeping its name and history.</p>
+        </article>
+        <article class="card glass">
+          <span class="icon t-mint" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+          <h3>Usage per device</h3>
+          <p>Status, last use and tokens used in the last 7 days, with a bar against the busiest device. Daily totals are kept for 90 days.</p>
+        </article>
+        <article class="card glass">
+          <span class="icon t-sky" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 19l5-14 5 14M9 14h6"/></svg></span>
+          <h3>Account letters</h3>
+          <p>Where the proxy's usage record says which Claude account served a device, the list shows "mostly on B". Which letter means which account is only on your panel page.</p>
+        </article>
+        <article class="card glass">
+          <span class="icon t-peach" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 17l6-5-6-5M12 19h8"/></svg></span>
+          <h3>Leaves <code>claude</code> alone</h3>
+          <p>The new command has its own Claude Code folder. A laptop with its own Claude subscription keeps using it with plain <code>claude</code>.</p>
+        </article>
+        <article class="card glass">
+          <span class="icon t-butter" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span>
+          <h3>Your keys keep working</h3>
+          <p>Your proxy's own <code>api-keys</code> work as before. If the plugin is off or fails, device keys stop working and nothing else is blocked.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" aria-labelledby="install-title">
+    <div class="wrap">
+      <h2 id="install-title">Install</h2>
+      <p class="lead">Device Invites isn't in the CLIProxyAPI plugin store yet. A store listing is planned. For now, install it by hand from GitHub Releases.</p>
+
+      <div class="panel glass needs">
+        <h3>What you need</h3>
+        <ul>
+          <li><strong>CLIProxyAPI v8.1.12 or newer</strong>, with plugins turned on.</li>
+          <li><strong>A public HTTPS address for your proxy.</strong> Laptops reach it from outside your network, and this version doesn't set that up for you. Use what you already have, for example a <a href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/">Cloudflare Tunnel</a> on your own domain. Cloudflare's quick tunnels (<code>trycloudflare.com</code>) don't work: they don't support streaming, and Claude Code streams everything.</li>
+          <li><strong>On each laptop:</strong> Claude Code, plus bash with <code>curl</code> on Linux and macOS, or PowerShell on Windows. No admin rights or <code>sudo</code>.</li>
+        </ul>
+      </div>
+
+      <ol class="steps">
+        <li class="glass">
+          <div>
+            <h3>Download the plugin</h3>
+            <p>Get <code>device-invites_&lt;version&gt;_&lt;os&gt;_&lt;arch&gt;.zip</code> for your platform from <a href="https://github.com/akhilasuraj/cliproxy-device-invites/releases">Releases</a>, and check it against <code>checksums.txt</code> if you like. It contains one file: <code>device-invites.dll</code>, <code>.so</code> or <code>.dylib</code>. Put it in your CLIProxyAPI plugins folder (<code>plugins.dir</code>, <code>plugins</code> by default).</p>
+          </div>
+        </li>
+        <li class="glass">
+          <div>
+            <h3>Turn it on and set your address</h3>
+            <p>Add this to CLIProxyAPI's <code>config.yaml</code>, with your own public address, and restart CLIProxyAPI. <code>data_dir</code> is where <code>devices.json</code> lives; empty means a <code>device-invites</code> folder in your user config folder.</p>
+            <div class="code">
+              <span class="label">config.yaml</span>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="config-snippet" aria-label="Copy config snippet">Copy</button>
+                <span class="tip" role="status"></span>
+              </span>
+<pre tabindex="0" aria-label="config.yaml block that turns on plugins and the Device Invites plugin"><code id="config-snippet">plugins:
+  enabled: true
+  configs:
+    device-invites:
+      enabled: true
+      public_url: "https://claude.example.com"
+      # data_dir: ""</code></pre>
+            </div>
+          </div>
+        </li>
+        <li class="glass">
+          <div>
+            <h3>Keep management off your public address</h3>
+            <p>Recommended. Your tunnel program (such as <code>cloudflared</code>) connects from the same machine, so without this line CLIProxyAPI treats tunnel requests as local, and local requests can use the management API. Add it at the top level of <code>config.yaml</code>:</p>
+            <div class="code">
+              <span class="label">config.yaml</span>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="trusted-snippet" aria-label="Copy trusted-proxies line">Copy</button>
+                <span class="tip" role="status"></span>
+              </span>
+<pre tabindex="0" aria-label="trusted-proxies line for config.yaml"><code id="trusted-snippet">trusted-proxies: ["127.0.0.1", "::1"]</code></pre>
+            </div>
+            <p>Then the proxy reads the real client address the tunnel passes along. The plugin can't read or change this setting, so check it yourself. Also add a rule at your edge (for example a Cloudflare WAF rule) that blocks paths containing <code>management</code> and <code>/plugin-pages</code> on the public host. Invite links contain neither, so they keep working.</p>
+          </div>
+        </li>
+        <li class="glass">
+          <div>
+            <h3>Invite your first device</h3>
+            <p>Choose <strong>Device Invites</strong> under <strong>Plugins</strong> in the panel's menu, open the <strong>Invite</strong> tab and click <strong>Create link</strong>. On the laptop, the invite page shows a command like this one for Linux and macOS:</p>
+            <div class="code">
+              <span class="label">bash</span>
+<pre tabindex="0" aria-label="Example setup command for Linux and macOS"><code>bash &lt;(curl -fsSL "https://claude.example.com/v0/resource/plugins/device-invites/setup.sh?token=...&amp;platform=$(uname -s)")</code></pre>
+            </div>
+            <p>and this one for Windows, in PowerShell:</p>
+            <div class="code">
+              <span class="label">PowerShell</span>
+<pre tabindex="0" aria-label="Example setup command for Windows"><code>irm "https://claude.example.com/v0/resource/plugins/device-invites/setup.ps1?token=..." | iex</code></pre>
+            </div>
+            <p class="note">Opening the invite page doesn't use up the link, because chat apps open links to preview them. Fetching the script does.</p>
+          </div>
+        </li>
+      </ol>
+
+      <details class="glass alt">
+        <summary>What the setup script changes on a laptop</summary>
+        <div>
+          <ul>
+            <li>Saves the key in a file only you can read: <code>~/.config/&lt;cmd&gt;/key</code>, or <code>%APPDATA%\&lt;cmd&gt;\key</code> on Windows. Never in a shell startup file or a settings file.</li>
+            <li>Creates a separate Claude Code folder, <code>~/.claude-&lt;cmd&gt;/</code>. Your normal Claude Code settings and login aren't touched.</li>
+            <li>Linux and macOS: adds a function between marked lines in <code>~/.bashrc</code> and <code>~/.zshrc</code>. Windows: adds <code>&lt;cmd&gt;.cmd</code> in <code>%LOCALAPPDATA%\device-invites\bin</code> and puts that folder on your user PATH.</li>
+            <li>Refuses to continue if a command with that name already exists and wasn't made by this plugin.</li>
+            <li>Writes nothing outside the user's own folders.</li>
+          </ul>
+          <p>Full details are in the <a href="https://github.com/akhilasuraj/cliproxy-device-invites#what-the-script-does-on-the-laptop">README</a>.</p>
+        </div>
+      </details>
+
+      <details class="glass alt">
+        <summary>Uninstall</summary>
+        <div>
+          <p><strong>A device:</strong> on the laptop, delete the marked <code>bolt (device-invites)</code> block from <code>~/.bashrc</code> and <code>~/.zshrc</code>, and delete <code>~/.config/bolt/</code> and <code>~/.claude-bolt/</code>. On Windows, delete <code>%APPDATA%\bolt\</code>, <code>%USERPROFILE%\.claude-bolt\</code> and <code>bolt.cmd</code>, and remove its folder from your user PATH if nothing else uses it. Then revoke the device in the panel, so the key is dead even if a copy remains. Use your command name in place of <code>bolt</code>.</p>
+          <p><strong>The plugin:</strong> remove the <code>device-invites</code> block from <code>plugins.configs</code> (or set <code>enabled: false</code>) and delete the library from your plugins folder. Device keys stop working. Optionally delete the data folder. Step-by-step lists are in the <a href="https://github.com/akhilasuraj/cliproxy-device-invites#uninstall-a-device">README</a>.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section id="privacy" aria-labelledby="privacy-title">
+    <div class="wrap two">
+      <div class="panel glass privacy">
+        <h2 id="privacy-title">Privacy</h2>
+        <ul>
+          <li><strong>Devices can't see which account they use.</strong> For requests made with a device key, the plugin removes the <code>anthropic-organization-id</code> response header, for normal and streamed replies. Account emails appear only on your panel page. This covers successful responses; keep the proxy's <code>passthrough-headers</code> setting off (the default) so error replies don't carry it.</li>
+          <li><strong>Keys are stored hashed.</strong> A device key is <code>dvk_</code> plus 32 random bytes. The plugin keeps only SHA-256 hashes of keys and invite tokens, so <code>devices.json</code> can't be used to log in. The key itself lives only in the key file on the laptop.</li>
+          <li><strong>No outside requests.</strong> The plugin makes none, sends no telemetry, and its pages load nothing from other sites.</li>
+          <li><strong>One file on disk,</strong> <code>devices.json</code>, readable only by you. It holds devices, pending invites, usage totals and account letters.</li>
+          <li><strong>Panel data needs your management key.</strong> Invite pages and setup scripts are public by design, but give nothing out without a valid invite token.</li>
+          <li>The source code is public on <a href="https://github.com/akhilasuraj/cliproxy-device-invites">GitHub</a>.</li>
+        </ul>
+      </div>
+      <div class="panel glass later" id="roadmap">
+        <span class="chip">Stage 1</span>
+        <h2>Not in this version yet</h2>
+        <ul>
+          <li><strong>Automatic Cloudflare Tunnel setup</strong> is planned for stage 2. For now you bring your own public HTTPS address.</li>
+          <li><strong>A status line on devices</strong> is planned for stage 3.</li>
+          <li><strong>A plugin store listing</strong> is planned. Install by hand until then.</li>
+          <li>No per-device limits on models, quota or rate.</li>
+          <li>Setup scripts configure Claude Code only.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <h2 id="faq-title">Frequently asked questions</h2>
+      <div class="faq">
+        <details class="glass">
+          <summary>Do the laptops need a VPN, Tailscale or an account?</summary>
+          <p>No. A laptop needs Claude Code and one setup command: bash with <code>curl</code> on Linux and macOS, or PowerShell on Windows. No admin rights or <code>sudo</code>, and no login anywhere. It reaches your proxy at its public HTTPS address.</p>
+        </details>
+        <details class="glass">
+          <summary>Does it change the laptop's normal <code>claude</code> command?</summary>
+          <p>No. Setup adds a separate command (<code>bolt</code> by default) with its own Claude Code folder. Plain <code>claude</code> and its settings and login are left alone, so a laptop with its own Claude subscription keeps using it.</p>
+        </details>
+        <details class="glass">
+          <summary>Do my proxy's own API keys keep working?</summary>
+          <p>Yes. Device keys are checked alongside your <code>api-keys</code>, never instead of them. The plugin never blocks a request that doesn't use a device key, even if the plugin itself fails.</p>
+        </details>
+        <details class="glass">
+          <summary>How quickly does revoking a device work?</summary>
+          <p>On its next request, which gets <code>401 This device's access was revoked</code>. The device stays in your list so you can see what happened. To let it back in, send a new invite or use <strong>Re-invite</strong>.</p>
+        </details>
+        <details class="glass">
+          <summary>Can a device tell which Claude account it used?</summary>
+          <p>No. For requests made with a device key the plugin removes the <code>anthropic-organization-id</code> response header, for normal and streamed replies. Accounts appear as letters, and which letter means which account is shown only on your panel page. This covers successful responses; keep the proxy's <code>passthrough-headers</code> setting off (the default) so error replies don't carry it either.</p>
+        </details>
+        <details class="glass">
+          <summary>What if an invite link ends up in the wrong hands?</summary>
+          <p>An invite works once and expires after 30 minutes. Opening the invite page doesn't use it up, because chat apps open links to preview them. Fetching the setup script does. You can cancel a pending invite, and revoke a device at any time.</p>
+        </details>
+        <details class="glass">
+          <summary>Why don't Cloudflare quick tunnels work?</summary>
+          <p>Quick tunnels on <code>trycloudflare.com</code> don't support streaming, and Claude Code streams everything. Use a Cloudflare Tunnel on your own domain, or any other public HTTPS address you already have.</p>
+        </details>
+        <details class="glass">
+          <summary>Is it in the CLIProxyAPI plugin store?</summary>
+          <p>Not yet. A store listing is planned. For now, download the library from <a href="https://github.com/akhilasuraj/cliproxy-device-invites/releases">GitHub Releases</a> and install it by hand.</p>
+        </details>
+        <details class="glass">
+          <summary>Which platforms does it run on?</summary>
+          <p>The plugin runs on Windows, macOS and Linux, on amd64 and arm64, with CLIProxyAPI v8.1.12 or newer. Setup scripts are for Windows (PowerShell) and for Linux and macOS (bash).</p>
+        </details>
+        <details class="glass">
+          <summary>Is it free?</summary>
+          <p>Yes. It is open source under the MIT license.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="glass">
+      <ul>
+        <li><a href="https://github.com/akhilasuraj/cliproxy-device-invites">Source code</a></li>
+        <li><a href="https://github.com/akhilasuraj/cliproxy-device-invites/releases">Releases</a></li>
+        <li><a href="https://github.com/akhilasuraj/cliproxy-device-invites/issues">Issues</a></li>
+        <li><a href="https://github.com/akhilasuraj/cliproxy-device-invites/blob/main/LICENSE">MIT license</a></li>
+        <li><a href="https://github.com/router-for-me/CLIProxyAPI">CLIProxyAPI</a></li>
+        <li><a href="https://akhilasuraj.github.io/claude-use-it-or-lose-it/">Use It or Lose It</a></li>
+      </ul>
+      <p>Made by <a href="https://github.com/akhilasuraj">Akhila Abesinghe</a>. Released under the MIT license.</p>
+      <p>An independent open-source project. Not affiliated with or endorsed by Anthropic. Claude is a trademark of Anthropic.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const timers = new WeakMap();
+  function report(button, ok) {
+    const tip = button.nextElementSibling;
+    clearTimeout(timers.get(button));
+    button.removeAttribute('data-copied');
+    button.removeAttribute('data-failed');
+    tip.textContent = '';
+    void button.offsetWidth;
+    button.setAttribute(ok ? 'data-copied' : 'data-failed', '');
+    requestAnimationFrame(() => (tip.textContent = ok ? 'Copied' : 'Copy failed'));
+    timers.set(button, setTimeout(() => {
+      button.removeAttribute('data-copied');
+      button.removeAttribute('data-failed');
+      tip.textContent = '';
+    }, 2000));
+  }
+  async function copy(button, target) {
+    const text = target.innerText.trim();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      report(button, true);
+    } catch {
+      report(button, false);
+    }
+  }
+  if ('CommandEvent' in window) {
+    document.addEventListener('command', (event) => {
+      if (event.command === '--copy') copy(event.source, event.target);
+    }, true);
+  } else {
+    document.addEventListener('click', (event) => {
+      if (event.defaultPrevented) return;
+      const button = event.target.closest('button[command="--copy"]');
+      if (!button) return;
+      const target = document.getElementById(button.getAttribute('commandfor'));
+      if (target) copy(button, target);
+    });
+  }
+})();
+</script>
+</body>
+</html>

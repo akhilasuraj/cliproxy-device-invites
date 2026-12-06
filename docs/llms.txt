@@ -1,0 +1,36 @@
+# Device Invites
+
+> A free, MIT-licensed plugin (ID `device-invites`, version 0.1.0) for CLIProxyAPI. It gives each laptop its own key to the proxy. The owner makes a one-time invite link in the management panel, opens it on the laptop and runs one command there. The laptop gets a new command (`bolt` by default) that runs Claude Code through the proxy with that device's key. The owner sees each device's usage and can revoke any one of them.
+
+How it works:
+
+- Invites work once and expire after 30 minutes. Opening the invite page doesn't use one up (chat apps preview links); fetching the setup script does.
+- Setup scripts: bash with curl on Linux and macOS, PowerShell on Windows. No admin rights or sudo, no VPN, no login on the laptop. The script ends with a live test and prints SUCCESS or a plain error.
+- The new command runs `claude` with its own Claude Code folder (`~/.claude-<cmd>/`) and the key read from a file only the user can read. Plain `claude` and its settings and login are not touched. The script refuses to replace a command it didn't make.
+- The plugin checks the device key on every request. Revoking a device takes effect on its next request (401 "This device's access was revoked"). Re-invite gives a device a new key and keeps its name and usage history.
+- The proxy's own `api-keys` keep working. The plugin never blocks requests that don't use a device key; if it is off or fails, only device keys stop working.
+- Devices tab: status (Waiting for first use, Active, Revoked), last use, tokens used in the last 7 days, and "mostly on B" account letters where the proxy's usage record names the account. Daily totals are kept for 90 days.
+- Privacy: removes the `anthropic-organization-id` response header for device requests (successful normal and streamed replies; keep `passthrough-headers` off). Stores only SHA-256 hashes of device keys (`dvk_` plus 32 random bytes) and invite tokens. No outside requests, no telemetry. One data file, `devices.json`, readable only by the owner.
+- Needs CLIProxyAPI v8.1.12 or newer and a public HTTPS address for the proxy that supports streaming, for example a Cloudflare Tunnel on your own domain. Cloudflare quick tunnels (trycloudflare.com) don't work.
+- Recommended: `trusted-proxies: ["127.0.0.1", "::1"]` in CLIProxyAPI's config.yaml, and an edge rule blocking paths containing `management` and `/plugin-pages` on the public host.
+- Runs on Windows, macOS and Linux (amd64 and arm64).
+- Stage 1: automatic Cloudflare Tunnel setup (stage 2) and a device status line (stage 3) are planned, not shipped. No per-device limits. Setup scripts configure Claude Code only.
+
+## Docs
+
+- [README](https://github.com/akhilasuraj/cliproxy-device-invites/blob/main/README.md): installation, settings, security notes and uninstall steps
+- [Website](https://akhilasuraj.github.io/cliproxy-device-invites/): overview, install steps and FAQ
+
+## Download
+
+- Not yet in the CLIProxyAPI plugin store; a listing is planned.
+- [Releases](https://github.com/akhilasuraj/cliproxy-device-invites/releases): zip files per platform for a manual install. Put the library in the CLIProxyAPI plugins folder and enable it under `plugins.configs.device-invites` in config.yaml, with `public_url` set to the proxy's public address, then restart CLIProxyAPI.
+
+## Source
+
+- [GitHub repository](https://github.com/akhilasuraj/cliproxy-device-invites): source code, issues
+- [License (MIT)](https://github.com/akhilasuraj/cliproxy-device-invites/blob/main/LICENSE)
+
+## Optional
+
+- [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI): the proxy this plugin runs in
