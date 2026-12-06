@@ -932,7 +932,7 @@ func TestPwshRealPolicyLookup(t *testing.T) {
 // ---------- status line ----------
 
 const wantStatuslineJSON = `{"statusLine":{"type":"command","command":"npx -y cpa-statusline@1.3.0 --device","padding":0}}`
-const nodeMessage = "Node.js 22 or newer wasn't found, so the status line is off. Install Node.js and run this invite again to turn it on."
+const nodeMessage = "Node.js 22 or newer wasn't found, so the status line is off. Install Node.js, then set this device up again with a new invite (Re-invite on the Devices tab) to turn it on."
 
 func sameJSON(t *testing.T, got, want string) {
 	t.Helper()

@@ -161,7 +161,7 @@
             Write-Host 'Status line: on (shows your remaining usage).'
         } else {
             Write-Utf8File $settingsFile "{}`n"
-            Write-Host "Node.js 22 or newer wasn't found, so the status line is off. Install Node.js and run this invite again to turn it on."
+            Write-Host "Node.js 22 or newer wasn't found, so the status line is off. Install Node.js, then set this device up again with a new invite (Re-invite on the Devices tab) to turn it on."
         }
 
         # 5. The .cmd shim, so the command works in PowerShell and Command Prompt.

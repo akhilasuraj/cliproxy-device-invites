@@ -109,7 +109,7 @@ if [ "$NODE_MAJOR" -ge 22 ]; then
 	printf 'Status line: on (shows your remaining usage).\n'
 else
 	printf '{}\n' > "$SETTINGS_FILE" || fail "could not write $SETTINGS_FILE"
-	printf "Node.js 22 or newer wasn't found, so the status line is off. Install Node.js and run this invite again to turn it on.\n"
+	printf "Node.js 22 or newer wasn't found, so the status line is off. Install Node.js, then set this device up again with a new invite (Re-invite on the Devices tab) to turn it on.\n"
 fi
 
 # 5. The shell function, between marker lines, in each startup file you have.

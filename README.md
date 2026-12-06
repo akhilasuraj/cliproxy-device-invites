@@ -105,7 +105,7 @@ Claude Code on an invited laptop shows the proxy pool's usage in its status line
 
 If the proxy can't be reached, it shows `Proxy: offline`. A reading taken from the status line's cache ends in `~`. A revoked device shows `Device: access revoked`.
 
-It needs **Node.js 22 or newer** on the laptop. Setup turns the status line on only if `node --version` reports 22 or newer, and then the settings file runs `npx -y cpa-statusline@1.3.0 --device`. Otherwise setup prints a message and the status line stays off. Install Node.js and run the invite again to turn it on. Devices set up before 0.2.0 need **Re-invite** to get it.
+It needs **Node.js 22 or newer** on the laptop. Setup turns the status line on only if `node --version` reports 22 or newer, and then the settings file runs `npx -y cpa-statusline@1.3.0 --device`. Otherwise setup prints a message and the status line stays off. Install Node.js, then make a new invite or click **Re-invite** for that device on the Devices tab (Re-invite keeps its name and history). Devices set up before 0.2.0 need **Re-invite** to get it too. Before the first figures arrive (just after a proxy restart), the line shows `Account: –` with no percentages.
 
 The status line reads `/v0/resource/plugins/device-invites/usage` on your public address, with the device's own key. The reply holds the letter, the two percentages with reset times, and the number of accounts. No account emails or names ever reach the laptop.
 

@@ -648,7 +648,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
             <li>Creates a separate Claude Code folder, <code>~/.claude-&lt;cmd&gt;/</code>. Your normal Claude Code settings and login aren't touched.</li>
             <li>Linux and macOS: adds a function between marked lines in <code>~/.bashrc</code> and <code>~/.zshrc</code>. Windows: adds <code>&lt;cmd&gt;.cmd</code> in <code>%LOCALAPPDATA%\device-invites\bin</code> and puts that folder on your user PATH.</li>
             <li>Refuses to continue if a command with that name already exists and wasn't made by this plugin.</li>
-            <li>Writes <code>&lt;cmd&gt;-settings.json</code> on every run. It turns the status line on only if Node.js 22 or newer is installed, otherwise setup prints a message and the status line stays off. Hand edits to that file are replaced when setup runs again.</li>
+            <li>Writes <code>&lt;cmd&gt;-settings.json</code> on every run. It turns the status line on only if Node.js 22 or newer is installed, otherwise setup prints a message and the status line stays off. Install Node.js, then make a new invite or use <strong>Re-invite</strong> for that device (it keeps its name and history). Hand edits to that file are replaced when setup runs again.</li>
             <li>Writes nothing outside the user's own folders.</li>
           </ul>
           <p>Full details are in the <a href="https://github.com/akhilasuraj/cliproxy-device-invites#what-the-script-does-on-the-laptop">README</a>.</p>
