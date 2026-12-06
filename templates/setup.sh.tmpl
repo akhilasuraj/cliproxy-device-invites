@@ -25,7 +25,7 @@ SETTINGS_FILE="$CONF_DIR/$CMD-settings.json"
 
 fail() {
 	printf 'Setup failed: %s\n' "$1" >&2
-	printf 'You can fix this and run the same command again.\n' >&2
+	printf 'Fix this, then ask the owner for a new invite link.\n' >&2
 	exit 1
 }
 

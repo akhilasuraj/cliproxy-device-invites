@@ -46,7 +46,7 @@ plugins:
 | Setting | Meaning |
 |---|---|
 | `public_url` | The address the laptops use to reach your proxy, for example `https://claude.example.com`. A trailing `/` is removed. Without it, the Invite tab can't create links and public pages say "This proxy has no public address set." |
-| `data_dir` | Folder for `devices.json`. Empty means a `device-invites` folder inside your user config folder. |
+| `data_dir` | Folder for `devices.json`. Empty means a `device-invites` folder inside your user config folder. Changing it starts with an empty device list, so move `devices.json` to the new folder first. |
 
 ### Recommended: set `trusted-proxies`
 
@@ -103,11 +103,11 @@ Daily totals (requests and input, output and cached tokens) are kept for 90 days
 
 ### Revoke and invite again
 
-Click **Revoke** on a device. Its next request gets `401 This device's access was revoked`. A key the plugin never issued gets `401 Unknown device key`. The revoked device stays in your list. To let that laptop back in, create a new invite. The old key doesn't come back. Running the new invite on the same laptop with the same command name replaces the old block and key.
+Click **Revoke** on a device. Its next request gets `401 This device's access was revoked`. A key the plugin never issued gets `401 Unknown device key`. The revoked device stays in your list. To let that laptop back in, create a new invite. Or use the panel's **Re-invite** button: it gives the device a new key and keeps its name and usage history, and the old key stops working once the new link is used. The old key doesn't come back. Running the new invite on the same laptop with the same command name replaces the old block and key.
 
 ## Privacy
 
-- **Devices can't see which account they use.** Anthropic's responses can carry an `anthropic-organization-id` header that is unique to the account. For requests made with a device key, the plugin removes it from the response, for normal and streamed replies. Account emails appear only on your panel page.
+- **Devices can't see which account they use.** Anthropic's responses can carry an `anthropic-organization-id` header that is unique to the account. For requests made with a device key, the plugin removes it from the response, for normal and streamed replies. Account emails appear only on your panel page. This covers successful responses. Upstream error replies can bypass response interceptors when the proxy's `passthrough-headers` setting is on, so keep it off (the default).
 - **Keys:** a device key is `dvk_` plus 32 random bytes. The plugin stores only a SHA-256 hash of keys and invite tokens, so `devices.json` can't be used to log in. The key itself lives only in the key file on the laptop.
 - **No outside requests.** The plugin makes none, sends no telemetry, and its pages load nothing from other sites.
 - **Disk:** one file, `devices.json`, written safely (temp file, then rename) and readable only by you. It holds devices, pending invites, usage totals and account letters. If it's corrupt, it is moved aside to `devices.json.corrupt-<unix time>` and the plugin starts empty.

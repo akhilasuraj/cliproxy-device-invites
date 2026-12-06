@@ -140,8 +140,19 @@ var (
 	flushLoopDone chan struct{}
 )
 
+// flushTick is one loop tick; a panic in it is swallowed so the loop stays alive.
+var flushTick = func() { _ = currentStore().Flush() }
+
+func safeFlushTick() {
+	defer func() { _ = recover() }()
+	flushTick()
+}
+
 // startFlushLoop starts (once) a goroutine that flushes the store every interval.
 func startFlushLoop(interval time.Duration) {
+	if interval <= 0 {
+		interval = defaultFlushEvery
+	}
 	flushLoopMu.Lock()
 	defer flushLoopMu.Unlock()
 	if flushLoopStop != nil {
@@ -158,7 +169,7 @@ func startFlushLoop(interval time.Duration) {
 			case <-stop:
 				return
 			case <-tk.C:
-				_ = currentStore().Flush()
+				safeFlushTick()
 			}
 		}
 	}()

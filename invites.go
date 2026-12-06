@@ -142,6 +142,13 @@ func (s *Store) PeekInvite(token string, now time.Time) (Invite, error) {
 // Redeem consumes the invite and returns the device and its plaintext key.
 // The check and the consume happen in one Update, so exactly one caller wins.
 func (s *Store) Redeem(token, platform string, now time.Time) (Device, string, error) {
+	// Fast pre-check under Read: bad tokens return before any randomness or
+	// state copy. The authoritative check is repeated inside Update.
+	var pre error
+	s.Read(func(st *State) { _, pre = checkInvite(st, token, now) })
+	if pre != nil {
+		return Device{}, "", pre
+	}
 	key, err := newDeviceKey()
 	if err != nil {
 		return Device{}, "", err

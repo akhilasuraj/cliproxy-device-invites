@@ -111,13 +111,19 @@ func (s *Store) Read(fn func(*State)) {
 }
 
 // clone deep-copies the state via a JSON round-trip (pointers and maps included).
-func (st *State) clone() State {
+var cloneMarshal = json.Marshal
+
+func (st *State) clone() (State, error) {
 	var out State
-	if data, err := json.Marshal(st); err == nil {
-		_ = json.Unmarshal(data, &out)
+	data, err := cloneMarshal(st)
+	if err != nil {
+		return State{}, fmt.Errorf("snapshot state: %w", err)
+	}
+	if err := json.Unmarshal(data, &out); err != nil {
+		return State{}, fmt.Errorf("snapshot state: %w", err)
 	}
 	out.init()
-	return out
+	return out, nil
 }
 
 // Update runs fn under the lock, then saves atomically. If fn returns an error
@@ -127,7 +133,10 @@ func (st *State) clone() State {
 func (s *Store) Update(fn func(*State) error) (err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	snap := s.state.clone()
+	snap, err := s.state.clone()
+	if err != nil {
+		return err
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			s.state = snap

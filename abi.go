@@ -94,7 +94,13 @@ func cliproxy_plugin_init(host *C.cliproxy_host_api, plugin *C.cliproxy_plugin_a
 }
 
 //export cliproxyPluginCall
-func cliproxyPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t, response *C.cliproxy_buffer) C.int {
+func cliproxyPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t, response *C.cliproxy_buffer) (code C.int) {
+	defer func() {
+		if r := recover(); r != nil {
+			writeResponse(response, errorEnvelope("plugin_panic", fmt.Sprint(r)))
+			code = 1
+		}
+	}()
 	if response != nil {
 		response.ptr = nil
 		response.len = 0
@@ -107,7 +113,7 @@ func cliproxyPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t,
 	if request != nil && requestLen > 0 {
 		requestBytes = C.GoBytes(unsafe.Pointer(request), C.int(requestLen))
 	}
-	raw, errHandle := handleMethod(C.GoString(method), requestBytes)
+	raw, errHandle := safeHandle(C.GoString(method), requestBytes)
 	if errHandle != nil {
 		writeResponse(response, errorEnvelope("plugin_error", errHandle.Error()))
 		return 1
@@ -197,4 +203,18 @@ func writeResponse(response *C.cliproxy_buffer, raw []byte) {
 	}
 	response.ptr = ptr
 	response.len = C.size_t(len(raw))
+}
+
+// handleMethodFn is the dispatcher; a variable so tests can inject a panic.
+var handleMethodFn = handleMethod
+
+// safeHandle runs the dispatcher and turns a panic into an error. The DLL runs
+// inside the proxy process, so a plugin panic must never escape.
+func safeHandle(method string, req []byte) (raw []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			raw, err = nil, fmt.Errorf("plugin panic: %v", r)
+		}
+	}()
+	return handleMethodFn(method, req)
 }

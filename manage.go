@@ -212,7 +212,11 @@ func handleManagement(raw []byte) ([]byte, error) {
 		// Copy the state under the lock, then render from the copy: the page
 		// asks the host for account names, which must not hold the store lock.
 		var snap State
-		st.Read(func(s *State) { snap = s.clone() })
+		var errSnap error
+		st.Read(func(s *State) { snap, errSnap = s.clone() })
+		if errSnap != nil {
+			return jsonError(500, "Couldn't read the device list. Try again.")
+		}
 		return htmlResponse(renderPage(&snap, loadedConfig(), now))
 	}
 	var body struct {
