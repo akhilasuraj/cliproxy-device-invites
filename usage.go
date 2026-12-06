@@ -23,6 +23,7 @@ func handleUsage(raw []byte) ([]byte, error) {
 	if err := json.Unmarshal(raw, &rec); err != nil {
 		return errorEnvelope("bad_request", "invalid usage record: "+err.Error()), nil
 	}
+	feedQuota(rec)
 	if strings.HasPrefix(rec.APIKey, "dev_") {
 		at := rec.RequestedAt
 		if at.IsZero() {
@@ -69,6 +70,28 @@ func handleUsage(raw []byte) ([]byte, error) {
 		})
 	}
 	return okEnvelope(struct{}{})
+}
+
+// feedQuota learns the account's 5-hour and weekly usage from a Claude
+// record's response headers and notes which account served the latest
+// request. Failed requests keep their headers (a 429 says a limit is full)
+// but do not count as served.
+func feedQuota(rec pluginapi.UsageRecord) {
+	if !isClaude(rec.Provider) || rec.AuthID == "" {
+		return
+	}
+	at := rec.RequestedAt
+	if at.IsZero() {
+		at = time.Now()
+	}
+	if rec.Latency > 0 {
+		at = at.Add(rec.Latency)
+	}
+	currentStore().Touch(func(st *State) { labelFor(st, rec.AuthID) })
+	recordQuota(rec.AuthID, rec.ResponseHeaders, at)
+	if !rec.Failed {
+		noteServed(rec.AuthID, at)
+	}
 }
 
 // DeviceSummary is one row of the Devices tab.
