@@ -141,7 +141,6 @@ func (s *Store) Update(fn func(*State) error) (err error) {
 	return s.save()
 }
 
-
 func (s *Store) save() error {
 	data, err := json.MarshalIndent(&s.state, "", "  ")
 	if err != nil {
