@@ -250,7 +250,7 @@ func TestPublicHeaders(t *testing.T) {
 
 func TestUnknownResource404(t *testing.T) {
 	publicEnv(t)
-	for _, n := range []string{"nope", "devices"} {
+	for _, n := range []string{"nope", "devices/x"} {
 		r := getRes(t, n, nil)
 		if r.Status != 404 || string(r.Body) != "Not found" {
 			t.Fatalf("%s: %d %s", n, r.Status, r.Body)

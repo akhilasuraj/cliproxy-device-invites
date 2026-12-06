@@ -185,7 +185,10 @@ func handleManagement(raw []byte) ([]byte, error) {
 		if resp, ok := handlePublic(req); ok {
 			return okEnvelope(resp)
 		}
-		// Task 9 serves /devices.
+		if req.Path == resourcePrefix+"/devices" {
+			// The panel shell: no data, only the key form and the loading script.
+			return okEnvelope(publicResp(200, "text/html; charset=utf-8", renderShell()))
+		}
 		return notFoundText()
 	}
 	if !strings.HasPrefix(req.Path, mgmtPrefix) {
@@ -206,9 +209,11 @@ func handleManagement(raw []byte) ([]byte, error) {
 	now := authNow()
 	st := currentStore()
 	if route == "page" {
-		var page []byte
-		st.Read(func(s *State) { page = renderPage(s, loadedConfig(), now) })
-		return htmlResponse(page)
+		// Copy the state under the lock, then render from the copy: the page
+		// asks the host for account names, which must not hold the store lock.
+		var snap State
+		st.Read(func(s *State) { snap = s.clone() })
+		return htmlResponse(renderPage(&snap, loadedConfig(), now))
 	}
 	var body struct {
 		Name     string `json:"name"`

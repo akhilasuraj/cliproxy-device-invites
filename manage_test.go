@@ -211,7 +211,7 @@ func TestRoutingErrors(t *testing.T) {
 	if r := callMgmt(t, "GET", mp+"invites", ""); r.Status != 405 || errMsg(t, r) != "Method not allowed." {
 		t.Errorf("method: %d %s", r.Status, r.Body)
 	}
-	if r := callMgmt(t, "GET", "/v0/resource/plugins/device-invites/devices", ""); r.Status != 404 || hdr(r.Headers, "content-type") != "text/plain; charset=utf-8" || string(r.Body) != "Not found" {
+	if r := callMgmt(t, "GET", "/v0/resource/plugins/device-invites/nothing", ""); r.Status != 404 || hdr(r.Headers, "content-type") != "text/plain; charset=utf-8" || string(r.Body) != "Not found" {
 		t.Errorf("resource: %d %s %v", r.Status, r.Body, r.Headers)
 	}
 }
