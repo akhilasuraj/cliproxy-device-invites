@@ -182,7 +182,10 @@ func handleManagement(raw []byte) ([]byte, error) {
 		}
 	}
 	if strings.HasPrefix(req.Path, resourcePrefix+"/") {
-		// Tasks 7 and 9 serve the public resources.
+		if resp, ok := handlePublic(req); ok {
+			return okEnvelope(resp)
+		}
+		// Task 9 serves /devices.
 		return notFoundText()
 	}
 	if !strings.HasPrefix(req.Path, mgmtPrefix) {

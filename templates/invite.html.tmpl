@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Set up this device</title>
+<style>{{.CSS}}</style>
+</head>
+<body>
+<div class="blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+<main>
+<div class="brand"><span class="logo" aria-hidden="true"></span><span class="name">Device Invites</span></div>
+<section class="card">
+<h1>Set up {{.DeviceName}}</h1>
+<p class="lead">Run one command on the computer you want to connect. This link works once and expires <time id="exp" datetime="{{.Expires}}">{{.Expires}}</time>.</p>
+
+<h2>Windows <span class="pill">PowerShell</span></h2>
+<div class="cmd"><code id="c-win">{{.WinCmd}}</code><button type="button" class="btn" data-copy="c-win">Copy</button></div>
+<p class="read"><a href="{{.WinView}}">Read the script first</a> (nothing is set up by reading it)</p>
+
+<h2>macOS and Linux <span class="pill">Terminal</span></h2>
+<div class="cmd"><code id="c-sh">{{.ShCmd}}</code><button type="button" class="btn" data-copy="c-sh">Copy</button></div>
+<p class="read"><a href="{{.ShView}}">Read the script first</a> (nothing is set up by reading it)</p>
+
+<h2>What the script does</h2>
+<p class="note">It saves a key for this computer in a file only you can read, and adds a command named <b>{{.Command}}</b> that runs Claude Code through the proxy. Your normal <b>claude</b> command is left as it is. It needs no admin rights and writes only inside your home folder. It stops if a command with that name already exists, and finishes with a quick test of the connection.</p>
+</section>
+</main>
+<script>
+(function(){
+var t=document.getElementById("exp");
+if(t){var d=new Date(t.getAttribute("datetime"));if(!isNaN(d)){try{t.textContent="at "+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+" ("+d.toLocaleDateString([],{month:"short",day:"numeric"})+")";}catch(e){}}}
+var bs=document.querySelectorAll("button[data-copy]");
+for(var i=0;i<bs.length;i++){bs[i].addEventListener("click",function(){
+var b=this,el=document.getElementById(b.getAttribute("data-copy")),txt=el.textContent;
+function done(){var o=b.textContent;b.textContent="Copied";setTimeout(function(){b.textContent=o;},1500);}
+function pick(){var r=document.createRange();r.selectNodeContents(el);var s=window.getSelection();s.removeAllRanges();s.addRange(r);b.textContent="Press Ctrl+C";}
+if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done,pick);}else{pick();}
+});}
+})();
+</script>
+</body>
+</html>
