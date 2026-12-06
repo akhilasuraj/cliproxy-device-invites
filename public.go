@@ -132,6 +132,8 @@ func handlePublic(req pluginapi.ManagementRequest) (resp pluginapi.ManagementRes
 		return invitePage(base, token), true
 	case "setup.sh", "setup.ps1":
 		return serveScript(req, strings.TrimPrefix(name, "setup."), base, token), true
+	case "usage":
+		return serveDeviceUsage(req, authNow()), true
 	}
 	return pluginapi.ManagementResponse{}, false
 }

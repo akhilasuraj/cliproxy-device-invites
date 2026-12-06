@@ -63,19 +63,15 @@ func deny(msg string) ([]byte, error) {
 	return okEnvelope(pluginapi.FrontendAuthResponse{DenyStatusCode: http.StatusUnauthorized, DenyMessage: msg})
 }
 
-// authenticate handles frontend_auth.authenticate. Requests without a dvk_ key
-// are left to other providers (not authenticated, no deny). Any unknown or
-// revoked dvk_ key denies, even if another header carries a valid key.
-func authenticate(raw []byte) ([]byte, error) {
-	var req pluginapi.FrontendAuthRequest
-	if err := json.Unmarshal(raw, &req); err != nil {
-		return errorEnvelope("bad_request", "invalid frontend auth request: "+err.Error()), nil
-	}
-	keys := extractDeviceKeys(req.Headers)
-	if len(keys) == 0 {
-		return okEnvelope(pluginapi.FrontendAuthResponse{})
-	}
-	store := currentStore()
+const (
+	msgUnknownKey = "Unknown device key"
+	msgRevokedKey = "This device's access was revoked"
+)
+
+// lookupDeviceKeys checks every dvk_ key. Any unknown or revoked key denies
+// (denial is the message, unknown first); otherwise dev is the first key's
+// active device. keys must not be empty.
+func lookupDeviceKeys(store *Store, keys []string) (dev Device, denial string) {
 	var matched []Device // active devices, in key order
 	unknown, revoked := false, false
 	store.Read(func(st *State) {
@@ -99,12 +95,31 @@ func authenticate(raw []byte) ([]byte, error) {
 		}
 	})
 	if unknown {
-		return deny("Unknown device key")
+		return Device{}, msgUnknownKey
 	}
 	if revoked {
-		return deny("This device's access was revoked")
+		return Device{}, msgRevokedKey
 	}
-	dev := matched[0]
+	return matched[0], ""
+}
+
+// authenticate handles frontend_auth.authenticate. Requests without a dvk_ key
+// are left to other providers (not authenticated, no deny). Any unknown or
+// revoked dvk_ key denies, even if another header carries a valid key.
+func authenticate(raw []byte) ([]byte, error) {
+	var req pluginapi.FrontendAuthRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		return errorEnvelope("bad_request", "invalid frontend auth request: "+err.Error()), nil
+	}
+	keys := extractDeviceKeys(req.Headers)
+	if len(keys) == 0 {
+		return okEnvelope(pluginapi.FrontendAuthResponse{})
+	}
+	store := currentStore()
+	dev, denial := lookupDeviceKeys(store, keys)
+	if denial != "" {
+		return deny(denial)
+	}
 	recordUse(store, dev.ID)
 	return okEnvelope(pluginapi.FrontendAuthResponse{
 		Authenticated: true,
