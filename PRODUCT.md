@@ -16,11 +16,11 @@ Device Invites is a CLIProxyAPI plugin. The owner creates a single-use invite li
 
 ## Positioning
 
-Per-device keys with no software or login on the laptop beyond one setup command, unlike VPN-style tools. A plugin inside the owner's own proxy, available from the CLIProxyAPI plugin store, not a hosted service. Stage 1 expects the owner to provide their own public HTTPS address; automatic Cloudflare Tunnel setup and a device status line come later.
+Per-device keys with no software or login on the laptop beyond one setup command, unlike VPN-style tools. A plugin inside the owner's own proxy, not a hosted service. Installed by hand from GitHub Releases for now; a CLIProxyAPI plugin store listing is planned. Stage 1 expects the owner to provide their own public HTTPS address; automatic Cloudflare Tunnel setup and a device status line come later.
 
 ## Operating Context
 
-- Installed and updated from the CLIProxyAPI plugin store; settings (`public_url`, `data_dir`) live on the panel's Plugins page.
+- Installed by hand from GitHub Releases (a plugin store listing is planned); settings (`public_url`, `data_dir`) live in `config.yaml` under `plugins.configs.device-invites`, and can be edited on the panel's Plugins page.
 - The panel page is served by the plugin and shown in an iframe inside the management panel. Its data loads only with the management key.
 - The invite page and setup scripts are public resource routes under `/v0/resource/plugins/device-invites/`, opened from a laptop's browser or shell, usually after the owner sends the link in a chat.
 - Used occasionally: when adding a laptop, or when checking or revoking one.

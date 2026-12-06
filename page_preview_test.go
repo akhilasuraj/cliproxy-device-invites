@@ -19,6 +19,8 @@ func TestWritePreview(t *testing.T) {
 	stubAccounts(t, map[string]string{"auth-a": "alex@example.com", "auth-b": "sam.longer-address@example.com"})
 	now := time.Now()
 	st := pageFixture(now)
+	// A device waiting for first use has made no requests, so it has no usage.
+	delete(st.Usage, "dev_wait")
 	// A few more days of usage, so the week differs from today.
 	for i := 1; i < 5; i++ {
 		day := now.AddDate(0, 0, -i).Local().Format(dayLayout)

@@ -55,7 +55,7 @@
     {
       "@type": "Question",
       "name": "Do the laptops need a VPN, Tailscale or an account?",
-      "acceptedAnswer": { "@type": "Answer", "text": "No. A laptop needs Claude Code and one setup command: bash with curl on Linux and macOS, or PowerShell on Windows. No admin rights or sudo, and no login anywhere. It reaches your proxy at its public HTTPS address." }
+      "acceptedAnswer": { "@type": "Answer", "text": "No. A laptop needs Claude Code and one setup command: bash with curl on Linux and macOS, or PowerShell on Windows. It runs without admin rights or sudo and needs no login, and the laptop reaches your proxy at its public HTTPS address." }
     },
     {
       "@type": "Question",
@@ -65,7 +65,7 @@
     {
       "@type": "Question",
       "name": "Do my proxy's own API keys keep working?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Yes. Device keys are checked alongside your api-keys, never instead of them. The plugin never blocks a request that doesn't use a device key, even if the plugin itself fails." }
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. Device keys are checked alongside your api-keys, which work exactly as before. The plugin never blocks a request that doesn't use a device key, even if the plugin itself fails." }
     },
     {
       "@type": "Question",
@@ -80,7 +80,7 @@
     {
       "@type": "Question",
       "name": "What if an invite link ends up in the wrong hands?",
-      "acceptedAnswer": { "@type": "Answer", "text": "An invite works once and expires after 30 minutes. Opening the invite page doesn't use it up, because chat apps open links to preview them. Fetching the setup script does. You can cancel a pending invite, and revoke a device at any time." }
+      "acceptedAnswer": { "@type": "Answer", "text": "An invite works once and expires after 30 minutes. It is used up when the setup script is fetched, not when the invite page is opened, because chat apps open links to preview them. You can cancel a pending invite, and revoke a device at any time." }
     },
     {
       "@type": "Question",
@@ -294,10 +294,10 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
 .split { display: grid; gap: 2rem; align-items: center; }
 @media (min-width: 52rem) { .split { grid-template-columns: 1.15fr 1fr; gap: 3rem; } }
 .compare { display: grid; gap: .9rem; margin: 0; padding: 0; list-style: none; }
-.compare > li { padding: 1rem; border-radius: 24px; background: color-mix(in srgb, var(--glass-strong) 60%, transparent); border: 1px dashed var(--line); }
+.compare > li + li { border-top: 1px solid var(--line); padding-top: 1.1rem; }
 .compare h3 { font-size: .82rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: .7rem; }
 .compare .stack { display: grid; gap: .5rem; }
-.compare .device { padding-block: .55rem; }
+.compare .device { padding: .35rem 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
 
 /* How it works */
 .rules { counter-reset: rule; list-style: none; padding: 0; margin: 2rem 0 0; display: grid; gap: 1rem; }
@@ -505,7 +505,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
   <section id="how" aria-labelledby="how-title">
     <div class="wrap">
       <h2 id="how-title">How it works</h2>
-      <p class="lead">Adding a laptop is three steps. Nothing to install on it beforehand except Claude Code, and no login.</p>
+      <p class="lead">Adding a laptop takes three steps. The laptop only needs Claude Code installed beforehand, and it doesn't have to sign in to anything.</p>
       <ol class="rules">
         <li class="glass">
           <h3>Make an invite</h3>
@@ -517,7 +517,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         </li>
         <li class="glass">
           <h3>Type <code>bolt</code></h3>
-          <p>In a new terminal, the new command runs Claude Code through your proxy with the device's own key and its own Claude Code folder. Plain <code>claude</code> is left alone.</p>
+          <p>In a new terminal, the new command runs Claude Code through your proxy with the device's own key and its own Claude Code folder, while the plain <code>claude</code> command keeps working as it did.</p>
         </li>
       </ol>
     </div>
@@ -555,7 +555,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         <article class="card glass">
           <span class="icon t-butter" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></span>
           <h3>Your keys keep working</h3>
-          <p>Your proxy's own <code>api-keys</code> work as before. If the plugin is off or fails, device keys stop working and nothing else is blocked.</p>
+          <p>Your proxy's own <code>api-keys</code> work as before. If the plugin is off or fails, device keys stop working while every other request goes through as usual.</p>
         </article>
       </div>
     </div>
@@ -571,7 +571,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         <ul>
           <li><strong>CLIProxyAPI v8.1.12 or newer</strong>, with plugins turned on.</li>
           <li><strong>A public HTTPS address for your proxy.</strong> Laptops reach it from outside your network, and this version doesn't set that up for you. Use what you already have, for example a <a href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/">Cloudflare Tunnel</a> on your own domain. Cloudflare's quick tunnels (<code>trycloudflare.com</code>) don't work: they don't support streaming, and Claude Code streams everything.</li>
-          <li><strong>On each laptop:</strong> Claude Code, plus bash with <code>curl</code> on Linux and macOS, or PowerShell on Windows. No admin rights or <code>sudo</code>.</li>
+          <li><strong>On each laptop:</strong> Claude Code, plus bash with <code>curl</code> on Linux and macOS, or PowerShell on Windows. Setup runs without admin rights or <code>sudo</code>.</li>
         </ul>
       </div>
 
@@ -614,7 +614,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
               </span>
 <pre tabindex="0" aria-label="trusted-proxies line for config.yaml"><code id="trusted-snippet">trusted-proxies: ["127.0.0.1", "::1"]</code></pre>
             </div>
-            <p>Then the proxy reads the real client address the tunnel passes along. The plugin can't read or change this setting, so check it yourself. Also add a rule at your edge (for example a Cloudflare WAF rule) that blocks paths containing <code>management</code> and <code>/plugin-pages</code> on the public host. Invite links contain neither, so they keep working.</p>
+            <p>Then the proxy reads the real client address the tunnel passes along. The plugin can't read or change this setting, so check it yourself. Also add a rule at your edge (for example a Cloudflare WAF rule) that blocks paths containing <code>management</code> and <code>/plugin-pages</code> on the public host. Invite links contain neither word, so they keep working through the rule.</p>
           </div>
         </li>
         <li class="glass">
@@ -630,7 +630,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
               <span class="label">PowerShell</span>
 <pre tabindex="0" aria-label="Example setup command for Windows"><code>irm "https://claude.example.com/v0/resource/plugins/device-invites/setup.ps1?token=..." | iex</code></pre>
             </div>
-            <p class="note">Opening the invite page doesn't use up the link, because chat apps open links to preview them. Fetching the script does.</p>
+            <p class="note">The link is used up when the setup script is fetched, not when the invite page is opened, because chat apps open links to preview them.</p>
           </div>
         </li>
       </ol>
@@ -678,7 +678,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         <ul>
           <li><strong>Automatic Cloudflare Tunnel setup</strong> is planned for stage 2. For now you bring your own public HTTPS address.</li>
           <li><strong>A status line on devices</strong> is planned for stage 3.</li>
-          <li><strong>A plugin store listing</strong> is planned. Install by hand until then.</li>
+          <li><strong>A plugin store listing</strong> is planned; until then, install it by hand from Releases.</li>
           <li>No per-device limits on models, quota or rate.</li>
           <li>Setup scripts configure Claude Code only.</li>
         </ul>
@@ -692,7 +692,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
       <div class="faq">
         <details class="glass">
           <summary>Do the laptops need a VPN, Tailscale or an account?</summary>
-          <p>No. A laptop needs Claude Code and one setup command: bash with <code>curl</code> on Linux and macOS, or PowerShell on Windows. No admin rights or <code>sudo</code>, and no login anywhere. It reaches your proxy at its public HTTPS address.</p>
+          <p>No. A laptop needs Claude Code and one setup command: bash with <code>curl</code> on Linux and macOS, or PowerShell on Windows. It runs without admin rights or <code>sudo</code> and needs no login, and the laptop reaches your proxy at its public HTTPS address.</p>
         </details>
         <details class="glass">
           <summary>Does it change the laptop's normal <code>claude</code> command?</summary>
@@ -700,7 +700,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         </details>
         <details class="glass">
           <summary>Do my proxy's own API keys keep working?</summary>
-          <p>Yes. Device keys are checked alongside your <code>api-keys</code>, never instead of them. The plugin never blocks a request that doesn't use a device key, even if the plugin itself fails.</p>
+          <p>Yes. Device keys are checked alongside your <code>api-keys</code>, which work exactly as before. The plugin never blocks a request that doesn't use a device key, even if the plugin itself fails.</p>
         </details>
         <details class="glass">
           <summary>How quickly does revoking a device work?</summary>
@@ -712,7 +712,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         </details>
         <details class="glass">
           <summary>What if an invite link ends up in the wrong hands?</summary>
-          <p>An invite works once and expires after 30 minutes. Opening the invite page doesn't use it up, because chat apps open links to preview them. Fetching the setup script does. You can cancel a pending invite, and revoke a device at any time.</p>
+          <p>An invite works once and expires after 30 minutes. It is used up when the setup script is fetched, not when the invite page is opened, because chat apps open links to preview them. You can cancel a pending invite, and revoke a device at any time.</p>
         </details>
         <details class="glass">
           <summary>Why don't Cloudflare quick tunnels work?</summary>
