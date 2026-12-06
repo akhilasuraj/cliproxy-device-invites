@@ -78,6 +78,7 @@ type Store struct {
 	mu    sync.Mutex
 	path  string
 	state State
+	dirty bool // in-memory changes (Touch) not yet saved
 }
 
 // OpenStore loads path. It never fails: a missing file gives an empty state and
@@ -138,7 +139,34 @@ func (s *Store) Update(fn func(*State) error) (err error) {
 		return err
 	}
 	s.state.init()
-	return s.save()
+	if err = s.save(); err != nil {
+		return err
+	}
+	s.dirty = false
+	return nil
+}
+
+// Touch mutates the state in memory under the lock and marks it dirty without
+// saving. For cheap, high-frequency updates (last-used times); fn must not fail.
+func (s *Store) Touch(fn func(*State)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	fn(&s.state)
+	s.dirty = true
+}
+
+// Flush saves if there are unsaved Touch changes; the dirty mark clears on success.
+func (s *Store) Flush() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.dirty {
+		return nil
+	}
+	if err := s.save(); err != nil {
+		return err
+	}
+	s.dirty = false
+	return nil
 }
 
 func (s *Store) save() error {

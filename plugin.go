@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginabi"
@@ -84,7 +85,28 @@ func configure(raw []byte) error {
 		cfg = parsed
 	}
 	currentConfig.Store(cfg)
+	currentStore() // (re)open when the data path changed
 	return nil
+}
+
+var (
+	storeMu   sync.Mutex
+	storeInst *Store
+)
+
+// currentStore returns the plugin-wide store, opened at the configured data
+// path. A changed data path flushes the old store and opens a new one.
+func currentStore() *Store {
+	path := filepath.Join(loadedConfig().dataPath(), "devices.json")
+	storeMu.Lock()
+	defer storeMu.Unlock()
+	if storeInst == nil || storeInst.Path() != path {
+		if storeInst != nil {
+			_ = storeInst.Flush()
+		}
+		storeInst = OpenStore(path)
+	}
+	return storeInst
 }
 
 // shutdownPlugin runs when the host unloads the plugin. Nothing to flush yet.
@@ -99,8 +121,10 @@ func handleMethod(method string, request []byte) ([]byte, error) {
 		return okEnvelope(registration())
 	case pluginabi.MethodFrontendAuthIdentifier:
 		return okEnvelope(map[string]string{"identifier": pluginName})
+	case pluginabi.MethodFrontendAuthAuthenticate:
+		return authenticate(request)
 	default:
-		// frontend_auth.authenticate, usage.handle, response.intercept_after,
+		// usage.handle, response.intercept_after,
 		// response.intercept_stream_chunk, management.register and management.handle
 		// arrive in later tasks.
 		return errorEnvelope("unknown_method", "unknown method: "+method), nil
