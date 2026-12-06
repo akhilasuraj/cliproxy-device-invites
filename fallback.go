@@ -31,6 +31,7 @@ const (
 var (
 	errTokenRenewing = errors.New("waiting for the proxy to renew the login")
 	errNoAccessToken = errors.New("credential has no access_token")
+	errNoWindows     = errors.New("usage response has no windows")
 )
 
 // fetchAccountUsage is replaced in tests.
@@ -193,16 +194,21 @@ func tokenStale(expired string, now time.Time) bool {
 }
 
 // parseUsage reads the five_hour and seven_day windows of the usage endpoint.
-// Utilization there is already a percentage.
+// Utilization there is already a percentage. A body with neither window is an
+// error, so a fetch never replaces real figures with nothing.
 func parseUsage(body []byte) (accountQuota, error) {
 	var payload map[string]json.RawMessage
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return accountQuota{}, fmt.Errorf("decode usage: %w", err)
 	}
-	return accountQuota{
+	q := accountQuota{
 		FiveHour: usageWindowOf(payload["five_hour"]),
 		Weekly:   usageWindowOf(payload["seven_day"]),
-	}, nil
+	}
+	if q.FiveHour == nil && q.Weekly == nil {
+		return accountQuota{}, errNoWindows // would overwrite real figures with nothing
+	}
+	return q, nil
 }
 
 func usageWindowOf(raw json.RawMessage) *quotaWindow {

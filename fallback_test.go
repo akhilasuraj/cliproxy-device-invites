@@ -120,9 +120,6 @@ func TestParseUsageBody(t *testing.T) {
 	if q.Weekly == nil || q.Weekly.Percent != 13.5 || !q.Weekly.ResetsAt.Equal(time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("weekly: %+v", q.Weekly)
 	}
-	if q, _ := parseUsage([]byte(`{}`)); q.FiveHour != nil || q.Weekly != nil {
-		t.Fatalf("empty body gave windows: %+v", q)
-	}
 	if _, err := parseUsage([]byte(`nope`)); err == nil {
 		t.Fatal("bad JSON accepted")
 	}
@@ -160,5 +157,22 @@ func TestStopFallbackWaits(t *testing.T) {
 	fallbackWG.Wait()
 	if calls.Load() != 0 {
 		t.Fatal("fetch ran after stopFallback")
+	}
+}
+
+func TestEmptyUsageResponseIsAnError(t *testing.T) {
+	for _, body := range []string{`{}`, `{"five_hour":null,"seven_day":null}`} {
+		if q, err := parseUsage([]byte(body)); !errors.Is(err, errNoWindows) || q.FiveHour != nil || q.Weekly != nil {
+			t.Fatalf("%s: got %+v, %v", body, q, err)
+		}
+	}
+	// runFetch must then keep the old figures and not stamp ObservedAt.
+	old := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	resetFallback(t, func(string) (accountQuota, error) { return parseUsage([]byte(`{}`)) })
+	setQuota("a", accountQuota{FiveHour: &quotaWindow{Percent: 40}, ObservedAt: old})
+	maybeRefreshQuota("a", old.Add(time.Hour))
+	stopFallback()
+	if q, _ := quotaFor("a"); q.FiveHour == nil || q.FiveHour.Percent != 40 || !q.ObservedAt.Equal(old) {
+		t.Fatalf("figures overwritten: %+v", q)
 	}
 }
