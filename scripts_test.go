@@ -576,6 +576,11 @@ func TestBashDeviceNameInert(t *testing.T) {
 
 func findPwsh(t *testing.T) string {
 	t.Helper()
+	// setup.ps1 only ever runs on Windows: it uses the registry and the
+	// case-insensitive $env:Path, which pwsh on Linux and macOS lack.
+	if runtime.GOOS != "windows" {
+		t.Skip("setup.ps1 targets Windows only")
+	}
 	p, err := exec.LookPath("pwsh")
 	if err != nil {
 		t.Skip("pwsh not found")

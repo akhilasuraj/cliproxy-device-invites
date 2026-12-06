@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       CGO_ENABLED: "1"
@@ -29,7 +29,9 @@ jobs:
         run: go vet ./...
 
       - name: Test
+        shell: bash
         run: go test ./...
 
       - name: Build shared library
+        shell: bash
         run: go build -buildmode=c-shared -trimpath -ldflags "-s -w" -o build/device-invites.so .
