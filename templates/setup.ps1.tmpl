@@ -1,0 +1,187 @@
+# Device Invites setup for Windows.
+#
+# It installs the command {{.Command}}, which runs Claude Code through a shared
+# proxy with this computer's own key. Plain `claude` is left untouched.
+# No admin rights. It writes:
+#   %APPDATA%\{{.Command}}\key                         this device's key
+#   %USERPROFILE%\.claude-{{.Command}}\                Claude Code settings for {{.Command}}
+#   %LOCALAPPDATA%\device-invites\bin\{{.Command}}.cmd  the command (works in PowerShell and Command Prompt);
+#                                                      its folder is added to your user PATH
+#   your PowerShell profile                            a function between marker lines, only when
+#                                                      your execution policy lets the profile run
+#
+# This runs inside your own PowerShell window (irm ... | iex), so it never
+# calls exit; it only returns.
+#
+# Test hooks, used only by the plugin's automated tests:
+#   DEVICE_INVITES_TEST_POLICY          use this value instead of Get-ExecutionPolicy
+#   DEVICE_INVITES_TEST_PROFILE         use this file instead of $PROFILE.CurrentUserAllHosts
+#   DEVICE_INVITES_TEST_SKIP_USER_PATH  when 1, do not change the user PATH in the registry
+& {
+    $ErrorActionPreference = 'Stop'
+
+    $Cmd = {{psq .Command}}
+    $Url = {{psq .PublicURL}}
+    $Key = {{psq .Key}}
+    $DeviceName = {{psq .DeviceName}}
+
+    $MarkBegin = "# >>> $Cmd (device-invites) >>>"
+    $MarkEnd = "# <<< $Cmd (device-invites) <<<"
+
+    function Write-Utf8File([string]$Path, [string]$Text, [bool]$Bom = $false) {
+        [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding $Bom))
+    }
+
+    function Test-UserPath([string]$Raw, [string]$Dir) {
+        foreach ($p in ($Raw -split ';')) {
+            if ($p -and ([Environment]::ExpandEnvironmentVariables($p).TrimEnd('\') -ieq $Dir.TrimEnd('\'))) { return $true }
+        }
+        return $false
+    }
+
+    # Adds Dir to the user PATH, keeping the existing value (and any %VARS% in it) as it is.
+    function Add-UserPath([string]$Dir) {
+        $envKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+        try {
+            $raw = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            if (Test-UserPath $raw $Dir) { return $false }
+            if ($raw -eq '') { $new = $Dir } elseif ($raw.EndsWith(';')) { $new = $raw + $Dir } else { $new = $raw + ';' + $Dir }
+            $envKey.SetValue('Path', $new, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+        } finally {
+            $envKey.Close()
+        }
+        # Setting a user variable through .NET tells open programs that the environment changed.
+        [Environment]::SetEnvironmentVariable('DEVICE_INVITES_REFRESH', '1', 'User')
+        [Environment]::SetEnvironmentVariable('DEVICE_INVITES_REFRESH', $null, 'User')
+        return $true
+    }
+
+    try {
+        Write-Host "Setting up $Cmd on this computer (device: $DeviceName)."
+
+        foreach ($v in 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE') {
+            if (-not [Environment]::GetEnvironmentVariable($v)) { throw "the $v folder is not set in this session." }
+        }
+        $keyDir = Join-Path $env:APPDATA $Cmd
+        $keyFile = Join-Path $keyDir 'key'
+        $confDir = Join-Path $env:USERPROFILE ".claude-$Cmd"
+        $settingsFile = Join-Path $confDir "$Cmd-settings.json"
+        $binDir = Join-Path (Join-Path $env:LOCALAPPDATA 'device-invites') 'bin'
+        $shimFile = Join-Path $binDir "$Cmd.cmd"
+        if ($env:DEVICE_INVITES_TEST_PROFILE) { $profileFile = $env:DEVICE_INVITES_TEST_PROFILE } else { $profileFile = $PROFILE.CurrentUserAllHosts }
+        if ($env:DEVICE_INVITES_TEST_POLICY) { $policy = $env:DEVICE_INVITES_TEST_POLICY } else { $policy = [string](Get-ExecutionPolicy) }
+
+        $profileText = ''
+        $profileBom = $false
+        if ($profileFile -and (Test-Path -LiteralPath $profileFile)) {
+            $bytes = [System.IO.File]::ReadAllBytes($profileFile)
+            $profileBom = ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
+            $profileText = [System.IO.File]::ReadAllText($profileFile)
+        }
+        $ownProfileBlock = $profileText.Contains($MarkBegin) -and $profileText.Contains($MarkEnd)
+
+        # 1. Refuse if the name is already taken by something this plugin did not make.
+        $taken = @(Get-Command -Name $Cmd -All -ErrorAction SilentlyContinue | Where-Object {
+                $own = $false
+                if ($_.CommandType -eq 'Application' -and $_.Source -and ($_.Source -ieq $shimFile)) { $own = $true }
+                if ($_.CommandType -eq 'Function' -and $ownProfileBlock) { $own = $true }
+                -not $own
+            })
+        if ($taken.Count -gt 0) {
+            Write-Host "A command named $Cmd already exists on this computer. Ask for an invite with a different command name." -ForegroundColor Red
+            return
+        }
+
+        # 2. Claude Code itself.
+        if (-not (Get-Command -Name claude -ErrorAction SilentlyContinue)) {
+            Write-Host "Warning: Claude Code (the `"claude`" command) was not found. Install it, and $Cmd will work after that." -ForegroundColor Yellow
+        }
+
+        # 3. The key, in your own AppData folder, with no trailing newline.
+        New-Item -ItemType Directory -Force -Path $keyDir | Out-Null
+        Write-Utf8File $keyFile $Key
+
+        # 4. Claude Code folder and settings for this command (an existing file is kept).
+        New-Item -ItemType Directory -Force -Path $confDir | Out-Null
+        if (-not (Test-Path -LiteralPath $settingsFile)) { Write-Utf8File $settingsFile "{}`n" }
+
+        # 5. The .cmd shim, so the command works in PowerShell and Command Prompt.
+        New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+        $shim = @(
+            '@echo off'
+            'setlocal'
+            ('set /p ANTHROPIC_AUTH_TOKEN=<"%APPDATA%\' + $Cmd + '\key"')
+            ('set "ANTHROPIC_BASE_URL=' + $Url.Replace('%', '%%') + '"')
+            ('set "CLAUDE_CONFIG_DIR=%USERPROFILE%\.claude-' + $Cmd + '"')
+            ('claude --settings "%USERPROFILE%\.claude-' + $Cmd + '\' + $Cmd + '-settings.json" %*')
+        )
+        Write-Utf8File $shimFile (($shim -join "`r`n") + "`r`n")
+
+        # 6. Put the shim's folder on PATH: for this window now, and for new windows.
+        if (-not (Test-UserPath $env:Path $binDir)) { $env:Path = $env:Path.TrimEnd(';') + ';' + $binDir }
+        if ($env:DEVICE_INVITES_TEST_SKIP_USER_PATH -ne '1') {
+            if (Add-UserPath $binDir) { Write-Host "Added $binDir to your user PATH." }
+        }
+
+        # 7. The PowerShell profile function, only when the profile can run.
+        if (@('Restricted', 'AllSigned', 'Undefined') -contains $policy) {
+            Write-Host "Your PowerShell execution policy is $policy, so your profile does not run. $Cmd works through $shimFile instead."
+        } else {
+            $fn = @'
+function __CMD__ {
+    $saved = @{}
+    foreach ($n in 'ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CONFIG_DIR') { $saved[$n] = [Environment]::GetEnvironmentVariable($n) }
+    try {
+        $env:ANTHROPIC_BASE_URL = '__URL__'
+        $env:ANTHROPIC_AUTH_TOKEN = [System.IO.File]::ReadAllText((Join-Path $env:APPDATA '__CMD__\key')).Trim()
+        $env:CLAUDE_CONFIG_DIR = Join-Path $env:USERPROFILE '.claude-__CMD__'
+        & claude --settings (Join-Path $env:USERPROFILE '.claude-__CMD__\__CMD__-settings.json') @args
+    } finally {
+        foreach ($n in $saved.Keys) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) }
+    }
+}
+'@
+            $fn = $fn.Replace('__URL__', $Url.Replace("'", "''")).Replace('__CMD__', $Cmd)
+            if ($profileText.Contains("`r`n") -or $profileText -eq '') { $nl = "`r`n" } else { $nl = "`n" }
+            $block = $MarkBegin + $nl + (($fn.Trim() -split "`r?`n") -join $nl) + $nl + $MarkEnd
+            if ($ownProfileBlock) {
+                $i = $profileText.IndexOf($MarkBegin)
+                $j = $profileText.IndexOf($MarkEnd, $i)
+                if ($j -lt 0) { throw "your profile $profileFile has the '$Cmd (device-invites)' marker lines out of order. Remove them and run this again." }
+                $profileText = $profileText.Substring(0, $i) + $block + $profileText.Substring($j + $MarkEnd.Length)
+            } else {
+                if ($profileText -ne '' -and -not $profileText.EndsWith("`n")) { $profileText += $nl }
+                $profileText += $block + $nl
+            }
+            $profileDir = Split-Path -Parent $profileFile
+            if ($profileDir) { New-Item -ItemType Directory -Force -Path $profileDir | Out-Null }
+            Write-Utf8File $profileFile $profileText $profileBom
+            Write-Host "Added $Cmd to your PowerShell profile ($profileFile)."
+        }
+
+        # 8. Live test with this device's key.
+        try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
+        $code = 0
+        try {
+            $resp = Invoke-WebRequest -Uri ($Url + '/v1/models') -Headers @{ 'x-api-key' = $Key } -UseBasicParsing -TimeoutSec 60
+            $code = [int]$resp.StatusCode
+        } catch {
+            if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
+        }
+        if ($code -eq 200) {
+            Write-Host "SUCCESS. Open a new terminal and type: $Cmd" -ForegroundColor Green
+        } elseif ($code -eq 0) {
+            Write-Host "Installed, but the live test got no answer from $Url." -ForegroundColor Yellow
+            Write-Host "Check this computer's internet connection, or ask the owner whether the proxy is running."
+        } elseif ($code -eq 401 -or $code -eq 403) {
+            Write-Host "Installed, but the proxy refused this device's key (HTTP $code)." -ForegroundColor Yellow
+            Write-Host 'The key may have been revoked. Ask the owner for a new invite.'
+        } else {
+            Write-Host "Installed, but the live test failed (HTTP $code)." -ForegroundColor Yellow
+            Write-Host "Ask the owner to check the proxy, then try $Cmd in a new terminal."
+        }
+    } catch {
+        Write-Host "Setup failed: $($_.Exception.Message)" -ForegroundColor Red
+        Write-Host 'You can fix this and run the same command again.'
+    }
+}
