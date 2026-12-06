@@ -166,6 +166,11 @@ func (b *bashEnv) run(t *testing.T, command string) (string, int) {
 	cmd := exec.Command(b.bash, "-c", wrapper)
 	cmd.Dir = b.work
 	pathList := posix(b.bin) + ":/usr/bin:/bin:/mingw64/bin:/usr/local/bin"
+	if runtime.GOOS == "windows" {
+		// Some Git for Windows installs (such as CI runners) ship no curl in
+		// /mingw64/bin; Windows has its own in System32.
+		pathList += ":" + posix(filepath.Join(os.Getenv("SystemRoot"), "System32"))
+	}
 	cmd.Env = append(cleanEnv(),
 		"DI_HOME="+posix(b.home), "DI_PATH="+pathList, "DI_SHELL="+b.shell,
 		"NO_PROXY=*", "no_proxy=*", "HTTP_PROXY=", "HTTPS_PROXY=", "http_proxy=", "https_proxy=")
