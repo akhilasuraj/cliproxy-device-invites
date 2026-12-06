@@ -79,7 +79,7 @@ Your tunnel program (such as `cloudflared`) connects to the proxy from the same 
 
 5. The script ends with a live test and prints `SUCCESS` or a plain error. Open a new terminal and type `bolt`.
 
-The device shows **Waiting for first use** until its first request, then **Active**. If the same invite is fetched a second time, the script only prints "This invite was already used. Ask for a new link."
+The device shows **Waiting for first use** until its first request, then **Active**. If a script is fetched with a link that was already used, has expired or is unknown, the script only prints "This invite was already used or has expired. Ask for a new link."
 
 ### What the script does on the laptop
 
