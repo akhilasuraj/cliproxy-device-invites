@@ -133,9 +133,11 @@ func handleMethod(method string, request []byte) ([]byte, error) {
 		return handleResponseIntercept(request)
 	case pluginabi.MethodResponseInterceptStreamChunk:
 		return handleStreamIntercept(request)
+	case pluginabi.MethodManagementRegister:
+		return okEnvelope(managementRegistration())
+	case pluginabi.MethodManagementHandle:
+		return handleManagement(request)
 	default:
-		// management.register and management.handle
-		// arrive in later tasks.
 		return errorEnvelope("unknown_method", "unknown method: "+method), nil
 	}
 }
