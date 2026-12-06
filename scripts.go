@@ -18,6 +18,9 @@ type ScriptData struct {
 	Key        string
 	Command    string
 	DeviceName string
+	// StatuslineCommand is the status line command written into the device
+	// settings. Left empty, renderSetupScript fills in the pinned default.
+	StatuslineCommand string
 }
 
 //go:embed templates/setup.sh.tmpl templates/setup.ps1.tmpl
@@ -67,6 +70,9 @@ func renderSetupScript(kind string, data ScriptData) ([]byte, error) {
 	}
 	if err := checkPublicURL(data.PublicURL); err != nil {
 		return nil, err
+	}
+	if data.StatuslineCommand == "" {
+		data.StatuslineCommand = "npx -y cpa-statusline@" + statuslineVersion + " --device"
 	}
 	var b bytes.Buffer
 	if err := scriptTemplates.ExecuteTemplate(&b, name, data); err != nil {

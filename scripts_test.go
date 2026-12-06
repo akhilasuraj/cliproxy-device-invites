@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -921,4 +924,164 @@ func TestPwshRealPolicyLookup(t *testing.T) {
 	if !strings.Contains(out, "SUCCESS") || strings.Contains(out, "Setup failed") {
 		t.Errorf("output:\n%s", out)
 	}
+}
+
+// ---------- status line ----------
+
+const wantStatuslineJSON = `{"statusLine":{"type":"command","command":"npx -y cpa-statusline@1.3.0 --device","padding":0}}`
+const nodeMessage = "Node.js 22 or newer wasn't found, so the status line is off. Install Node.js and run this invite again to turn it on."
+
+func sameJSON(t *testing.T, got, want string) {
+	t.Helper()
+	var g, w any
+	if err := json.Unmarshal([]byte(got), &g); err != nil {
+		t.Fatalf("settings are not valid JSON: %v\n%q", err, got)
+	}
+	if err := json.Unmarshal([]byte(want), &w); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(g, w) {
+		t.Errorf("settings = %s, want %s", got, want)
+	}
+}
+
+func (b *bashEnv) stubNode(t *testing.T, version string) {
+	t.Helper()
+	writeExe(t, filepath.Join(b.bin, "node"), "#!/bin/sh\necho "+version+"\n")
+}
+
+func (b *bashEnv) settings(t *testing.T) string {
+	return readFile(t, filepath.Join(b.home, ".claude-bolt", "bolt-settings.json"))
+}
+
+func TestBashStatuslineWithNode22(t *testing.T) {
+	b := newBashEnv(t)
+	b.stubNode(t, "v22.11.0")
+	out, code := b.install(t, data(modelsServer(t, testKey).URL))
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	sameJSON(t, b.settings(t), wantStatuslineJSON)
+	if strings.Contains(out, nodeMessage) || !strings.Contains(out, "Status line: on") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+func TestBashStatuslineOldNode(t *testing.T) {
+	b := newBashEnv(t)
+	b.stubNode(t, "v20.1.0")
+	out, code := b.install(t, data(modelsServer(t, testKey).URL))
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	sameJSON(t, b.settings(t), "{}")
+	if !strings.Contains(out, nodeMessage) {
+		t.Errorf("no Node message:\n%s", out)
+	}
+}
+
+func TestBashStatuslineNoNode(t *testing.T) {
+	b := newBashEnv(t)
+	out, code := b.install(t, data(modelsServer(t, testKey).URL))
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	sameJSON(t, b.settings(t), "{}")
+	if !strings.Contains(out, nodeMessage) {
+		t.Errorf("no Node message:\n%s", out)
+	}
+}
+
+func TestBashStatuslineBrokenNode(t *testing.T) {
+	b := newBashEnv(t)
+	writeExe(t, filepath.Join(b.bin, "node"), "#!/bin/sh\necho v22.0.0\nexit 1\n")
+	out, code := b.install(t, data(modelsServer(t, testKey).URL))
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	sameJSON(t, b.settings(t), "{}")
+}
+
+func TestBashRerunUpdatesSettings(t *testing.T) {
+	b := newBashEnv(t)
+	srv := modelsServer(t, testKey)
+	if _, code := b.install(t, data(srv.URL)); code != 0 {
+		t.Fatal("first run failed")
+	}
+	sameJSON(t, b.settings(t), "{}")
+	b.stubNode(t, "v22.11.0")
+	if _, code := b.install(t, data(srv.URL)); code != 0 {
+		t.Fatal("second run failed")
+	}
+	sameJSON(t, b.settings(t), wantStatuslineJSON)
+}
+
+func TestBashStatuslineEscapesCommand(t *testing.T) {
+	b := newBashEnv(t)
+	b.stubNode(t, "v22.0.0")
+	d := data(modelsServer(t, testKey).URL)
+	d.StatuslineCommand = `run "it" \ now's`
+	if out, code := b.install(t, d); code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	sameJSON(t, b.settings(t), `{"statusLine":{"type":"command","command":"run \"it\" \\ now's","padding":0}}`)
+}
+
+func (e *pwshEnv) stubNode(t *testing.T, version string) {
+	t.Helper()
+	os.WriteFile(filepath.Join(e.bin, "node.cmd"), []byte("@echo off\r\necho "+version+"\r\n"), 0o755)
+}
+
+func (e *pwshEnv) settings(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(e.user, ".claude-bolt", "bolt-settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.HasPrefix(b, []byte{0xEF, 0xBB, 0xBF}) {
+		t.Error("settings file has a BOM")
+	}
+	return b
+}
+
+func TestPwshStatuslineWithNode22(t *testing.T) {
+	e := newPwshEnv(t)
+	e.stubNode(t, "v22.11.0")
+	out := e.install(t, data(modelsServer(t, testKey).URL))
+	sameJSON(t, string(e.settings(t)), wantStatuslineJSON)
+	if strings.Contains(out, nodeMessage) || !strings.Contains(out, "Status line: on") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+func TestPwshStatuslineNoNode(t *testing.T) {
+	e := newPwshEnv(t)
+	out := e.install(t, data(modelsServer(t, testKey).URL))
+	sameJSON(t, string(e.settings(t)), "{}")
+	if !strings.Contains(out, nodeMessage) {
+		t.Errorf("no Node message:\n%s", out)
+	}
+}
+
+func TestPwshStatuslineOldNodeAndRerun(t *testing.T) {
+	e := newPwshEnv(t)
+	srv := modelsServer(t, testKey)
+	e.stubNode(t, "v20.1.0")
+	out := e.install(t, data(srv.URL))
+	sameJSON(t, string(e.settings(t)), "{}")
+	if !strings.Contains(out, nodeMessage) {
+		t.Errorf("no Node message:\n%s", out)
+	}
+	e.stubNode(t, "v22.11.0")
+	e.install(t, data(srv.URL))
+	sameJSON(t, string(e.settings(t)), wantStatuslineJSON)
+}
+
+func TestPwshStatuslineEscapesCommand(t *testing.T) {
+	e := newPwshEnv(t)
+	e.stubNode(t, "v22.0.0")
+	d := data(modelsServer(t, testKey).URL)
+	d.StatuslineCommand = `run "it" \ now's`
+	e.install(t, d)
+	sameJSON(t, string(e.settings(t)), `{"statusLine":{"type":"command","command":"run \"it\" \\ now's","padding":0}}`)
 }

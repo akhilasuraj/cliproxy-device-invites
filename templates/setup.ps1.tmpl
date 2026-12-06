@@ -26,6 +26,7 @@
     $Url = {{psq .PublicURL}}
     $Key = {{psq .Key}}
     $DeviceName = {{psq .DeviceName}}
+    $StatuslineCmd = {{psq .StatuslineCommand}}
 
     $MarkBegin = "# >>> $Cmd (device-invites) >>>"
     $MarkEnd = "# <<< $Cmd (device-invites) <<<"
@@ -144,9 +145,24 @@
         New-Item -ItemType Directory -Force -Path $keyDir | Out-Null
         Write-Utf8File $keyFile $Key
 
-        # 4. Claude Code folder and settings for this command (an existing file is kept).
+        # 4. Claude Code folder and settings for this command. This file belongs to
+        # the plugin and is rewritten on every run: the status line needs Node.js 22+.
         New-Item -ItemType Directory -Force -Path $confDir | Out-Null
-        if (-not (Test-Path -LiteralPath $settingsFile)) { Write-Utf8File $settingsFile "{}`n" }
+        $nodeMajor = 0
+        if (Get-Command -Name node -ErrorAction SilentlyContinue) {
+            try {
+                $nodeVersion = @(& node --version 2>$null) | Select-Object -First 1
+                if ($LASTEXITCODE -eq 0 -and ([string]$nodeVersion) -match '^v(\d+)\.') { $nodeMajor = [int]$Matches[1] }
+            } catch { $nodeMajor = 0 }
+        }
+        if ($nodeMajor -ge 22) {
+            $slJson = $StatuslineCmd.Replace('\', '\\').Replace('"', '\"')
+            Write-Utf8File $settingsFile ('{"statusLine":{"type":"command","command":"' + $slJson + '","padding":0}}' + "`n")
+            Write-Host 'Status line: on (shows your remaining usage).'
+        } else {
+            Write-Utf8File $settingsFile "{}`n"
+            Write-Host "Node.js 22 or newer wasn't found, so the status line is off. Install Node.js and run this invite again to turn it on."
+        }
 
         # 5. The .cmd shim, so the command works in PowerShell and Command Prompt.
         New-Item -ItemType Directory -Force -Path $binDir | Out-Null

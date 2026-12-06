@@ -15,6 +15,7 @@ CMD={{shq .Command}}
 URL={{shq .PublicURL}}
 KEY={{shq .Key}}
 DEVICE_NAME={{shq .DeviceName}}
+STATUSLINE_CMD={{shq .StatuslineCommand}}
 
 MARK_BEGIN="# >>> $CMD (device-invites) >>>"
 MARK_END="# <<< $CMD (device-invites) <<<"
@@ -92,10 +93,23 @@ mkdir -p "$KEY_DIR" || fail "could not create $KEY_DIR"
 printf '%s' "$KEY" > "$KEY_FILE" || fail "could not write $KEY_FILE"
 chmod 600 "$KEY_FILE" || fail "could not protect $KEY_FILE"
 
-# 4. Claude Code folder and settings for this command (an existing file is kept).
+# 4. Claude Code folder and settings for this command. This file belongs to
+# the plugin and is rewritten on every run: the status line needs Node.js 22+.
 mkdir -p "$CONF_DIR" || fail "could not create $CONF_DIR"
-if [ ! -f "$SETTINGS_FILE" ]; then
+NODE_MAJOR=0
+if NODE_VERSION=$(node --version 2>/dev/null); then
+	case "$NODE_VERSION" in
+		v[0-9]*.*) NODE_MAJOR=${NODE_VERSION#v}; NODE_MAJOR=${NODE_MAJOR%%.*} ;;
+	esac
+fi
+case "$NODE_MAJOR" in ''|*[!0-9]*) NODE_MAJOR=0 ;; esac
+if [ "$NODE_MAJOR" -ge 22 ]; then
+	STATUSLINE_JSON=$(printf '%s' "$STATUSLINE_CMD" | sed 's/\\/\\\\/g; s/"/\\"/g')
+	printf '{"statusLine":{"type":"command","command":"%s","padding":0}}\n' "$STATUSLINE_JSON" > "$SETTINGS_FILE" || fail "could not write $SETTINGS_FILE"
+	printf 'Status line: on (shows your remaining usage).\n'
+else
 	printf '{}\n' > "$SETTINGS_FILE" || fail "could not write $SETTINGS_FILE"
+	printf "Node.js 22 or newer wasn't found, so the status line is off. Install Node.js and run this invite again to turn it on.\n"
 fi
 
 # 5. The shell function, between marker lines, in each startup file you have.

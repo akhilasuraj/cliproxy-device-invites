@@ -17,7 +17,9 @@ import (
 const (
 	pluginName    = "device-invites"
 	pluginTitle   = "Device Invites"
-	pluginVersion = "0.1.0"
+	pluginVersion = "0.2.0"
+	// statuslineVersion is the cpa-statusline release the setup scripts pin.
+	statuslineVersion = "1.3.0"
 )
 
 // pluginConfig mirrors plugins.configs.device-invites in config.yaml.
