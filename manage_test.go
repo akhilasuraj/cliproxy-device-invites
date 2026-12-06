@@ -85,10 +85,10 @@ func TestRegisterRoutes(t *testing.T) {
 			t.Errorf("public resource %s mentions management", r.Path)
 		}
 	}
-	if len(env.Result.Resources) != 4 {
+	if len(env.Result.Resources) != 5 {
 		t.Fatalf("resources: %v", env.Result.Resources)
 	}
-	for _, p := range []string{"/devices", "/invite", "/setup.sh", "/setup.ps1"} {
+	for _, p := range []string{"/devices", "/invite", "/setup.sh", "/setup.ps1", "/usage"} {
 		if _, ok := res[p]; !ok {
 			t.Errorf("missing resource %s", p)
 		}

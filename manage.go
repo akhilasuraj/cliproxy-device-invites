@@ -109,6 +109,7 @@ func managementRegistration() map[string]any {
 			res("/invite", "", "The page an invite link opens."),
 			res("/setup.sh", "", "Setup script for macOS and Linux."),
 			res("/setup.ps1", "", "Setup script for Windows."),
+			res("/usage", "", "Pool usage for the device status line (needs the device key)."),
 		},
 	}
 }
