@@ -109,25 +109,38 @@ func (s *Store) Read(fn func(*State)) {
 	fn(&s.state)
 }
 
-// Update runs fn under the lock, then saves atomically. Panics in fn become
-// errors. The mutation stays in memory even if fn errors or the save fails
-// (the error is returned; a later successful save persists it).
+// clone deep-copies the state via a JSON round-trip (pointers and maps included).
+func (st *State) clone() State {
+	var out State
+	if data, err := json.Marshal(st); err == nil {
+		_ = json.Unmarshal(data, &out)
+	}
+	out.init()
+	return out
+}
+
+// Update runs fn under the lock, then saves atomically. If fn returns an error
+// or panics (reported as an error), the in-memory state is restored exactly as
+// it was before fn ran. Only a failed save keeps the mutation in memory (the
+// save error is returned; a later successful save persists it).
 func (s *Store) Update(fn func(*State) error) (err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	snap := s.state.clone()
 	defer func() {
 		if r := recover(); r != nil {
-			s.state.init()
+			s.state = snap
 			err = fmt.Errorf("store update panicked: %v", r)
 		}
 	}()
 	if err = fn(&s.state); err != nil {
-		s.state.init()
+		s.state = snap
 		return err
 	}
 	s.state.init()
 	return s.save()
 }
+
 
 func (s *Store) save() error {
 	data, err := json.MarshalIndent(&s.state, "", "  ")

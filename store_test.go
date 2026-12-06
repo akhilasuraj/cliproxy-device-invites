@@ -126,3 +126,43 @@ func TestDeviceStatus(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestStoreUpdateRollsBackOnFnFailure(t *testing.T) {
+	s := OpenStore(filepath.Join(t.TempDir(), "devices.json"))
+	mut := func(st *State) {
+		st.Devices = append(st.Devices, Device{ID: "dev_x"})
+		st.Usage["dev_x"] = map[string]*DayUsage{"d": {Requests: 1}}
+		st.Labels["a"] = "A"
+	}
+	_ = s.Update(func(st *State) error { st.Labels["keep"] = "K"; return nil })
+	for name, fn := range map[string]func(*State) error{
+		"error": func(st *State) error { mut(st); return errors.New("bad") },
+		"panic": func(st *State) error { mut(st); panic("boom") },
+	} {
+		if err := s.Update(fn); err == nil {
+			t.Fatalf("%s: expected error", name)
+		}
+		s.Read(func(st *State) {
+			if len(st.Devices) != 0 || len(st.Usage) != 0 || len(st.Labels) != 1 || st.Labels["keep"] != "K" {
+				t.Fatalf("%s: state not rolled back: %+v", name, st)
+			}
+		})
+	}
+}
+
+func TestStoreFailedSaveKeepsMutation(t *testing.T) {
+	dir := t.TempDir()
+	afile := filepath.Join(dir, "afile")
+	if err := os.WriteFile(afile, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := OpenStore(filepath.Join(afile, "devices.json"))
+	if err := s.Update(func(st *State) error { st.Devices = append(st.Devices, Device{ID: "d"}); return nil }); err == nil {
+		t.Fatal("expected save error")
+	}
+	s.Read(func(st *State) {
+		if len(st.Devices) != 1 {
+			t.Fatal("mutation should remain after failed save")
+		}
+	})
+}
