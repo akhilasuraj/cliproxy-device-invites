@@ -13,6 +13,10 @@ import (
 // setupStore points the plugin at a fresh data dir and returns its store.
 func setupStore(t *testing.T) *Store {
 	t.Helper()
+	flushMu.Lock()
+	lastFlush = time.Time{}
+	flushMu.Unlock()
+	t.Cleanup(stopFlushLoop)
 	dir := t.TempDir()
 	raw, _ := json.Marshal(map[string]any{"config_yaml": []byte("data_dir: '" + filepath.ToSlash(dir) + "'\n")})
 	if err := configure(raw); err != nil {

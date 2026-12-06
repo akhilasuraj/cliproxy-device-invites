@@ -9,6 +9,7 @@ import (
 )
 
 func TestRegistrationDeclaresCapabilities(t *testing.T) {
+	t.Cleanup(stopFlushLoop)
 	raw, err := handleMethod("plugin.register", []byte(`{"config_yaml":""}`))
 	if err != nil {
 		t.Fatal(err)
@@ -65,6 +66,7 @@ func TestUnimplementedMethodsReturnUnknownMethod(t *testing.T) {
 }
 
 func TestConfigPublicURLTrimmed(t *testing.T) {
+	t.Cleanup(stopFlushLoop)
 	req, _ := json.Marshal(map[string]any{"config_yaml": []byte(`public_url: "https://x.example.com/"` + "\n")})
 	if _, err := handleMethod("plugin.register", req); err != nil {
 		t.Fatal(err)

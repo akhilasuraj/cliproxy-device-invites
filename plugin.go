@@ -109,8 +109,11 @@ func currentStore() *Store {
 	return storeInst
 }
 
-// shutdownPlugin runs when the host unloads the plugin. Nothing to flush yet.
-func shutdownPlugin() {}
+// shutdownPlugin runs when the host unloads the plugin: stop batching and save.
+func shutdownPlugin() {
+	stopFlushLoop()
+	_ = currentStore().Flush()
+}
 
 func handleMethod(method string, request []byte) ([]byte, error) {
 	switch method {
@@ -118,14 +121,20 @@ func handleMethod(method string, request []byte) ([]byte, error) {
 		if err := configure(request); err != nil {
 			return nil, err
 		}
+		startFlushLoop(defaultFlushEvery)
 		return okEnvelope(registration())
 	case pluginabi.MethodFrontendAuthIdentifier:
 		return okEnvelope(map[string]string{"identifier": pluginName})
 	case pluginabi.MethodFrontendAuthAuthenticate:
 		return authenticate(request)
+	case pluginabi.MethodUsageHandle:
+		return handleUsage(request)
+	case pluginabi.MethodResponseInterceptAfter:
+		return handleResponseIntercept(request)
+	case pluginabi.MethodResponseInterceptStreamChunk:
+		return handleStreamIntercept(request)
 	default:
-		// usage.handle, response.intercept_after,
-		// response.intercept_stream_chunk, management.register and management.handle
+		// management.register and management.handle
 		// arrive in later tasks.
 		return errorEnvelope("unknown_method", "unknown method: "+method), nil
 	}
