@@ -152,6 +152,9 @@ func newBashEnv(t *testing.T) *bashEnv {
 	// Stub claude prints what it receives, so tests can check the function.
 	writeExe(t, filepath.Join(b.bin, "claude"), "#!/bin/sh\n"+
 		`echo "stub-claude URL=$ANTHROPIC_BASE_URL TOKEN=$ANTHROPIC_AUTH_TOKEN DIR=$CLAUDE_CONFIG_DIR ARGS=$*"`+"\n")
+	// A default node that is "not installed", so a real node in /usr/bin or
+	// /usr/local/bin cannot leak in. stubNode overwrites it.
+	writeExe(t, filepath.Join(b.bin, "node"), "#!/bin/sh\nexit 127\n")
 	return b
 }
 
@@ -1029,7 +1032,9 @@ func TestBashStatuslineEscapesCommand(t *testing.T) {
 
 func (e *pwshEnv) stubNode(t *testing.T, version string) {
 	t.Helper()
-	os.WriteFile(filepath.Join(e.bin, "node.cmd"), []byte("@echo off\r\necho "+version+"\r\n"), 0o755)
+	if err := os.WriteFile(filepath.Join(e.bin, "node.cmd"), []byte("@echo off\r\necho "+version+"\r\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (e *pwshEnv) settings(t *testing.T) []byte {
@@ -1073,7 +1078,9 @@ func TestPwshStatuslineOldNodeAndRerun(t *testing.T) {
 		t.Errorf("no Node message:\n%s", out)
 	}
 	e.stubNode(t, "v22.11.0")
-	e.install(t, data(srv.URL))
+	if out := e.install(t, data(srv.URL)); !strings.Contains(out, "SUCCESS") || strings.Contains(out, nodeMessage) {
+		t.Fatalf("rerun output:\n%s", out)
+	}
 	sameJSON(t, string(e.settings(t)), wantStatuslineJSON)
 }
 
@@ -1082,6 +1089,8 @@ func TestPwshStatuslineEscapesCommand(t *testing.T) {
 	e.stubNode(t, "v22.0.0")
 	d := data(modelsServer(t, testKey).URL)
 	d.StatuslineCommand = `run "it" \ now's`
-	e.install(t, d)
+	if out := e.install(t, d); !strings.Contains(out, "SUCCESS") {
+		t.Fatalf("install output:\n%s", out)
+	}
 	sameJSON(t, string(e.settings(t)), `{"statusLine":{"type":"command","command":"run \"it\" \\ now's","padding":0}}`)
 }
