@@ -14,8 +14,10 @@
 # calls exit; it only returns.
 #
 # Test hooks, used only by the plugin's automated tests:
-#   DEVICE_INVITES_TEST_POLICY          use this value instead of Get-ExecutionPolicy
-#   DEVICE_INVITES_TEST_PROFILE         use this file instead of $PROFILE.CurrentUserAllHosts
+#   DEVICE_INVITES_TEST_POLICY          use this policy instead of working it out
+#   DEVICE_INVITES_TEST_POLICY_SCOPES   e.g. "CurrentUser=RemoteSigned,LocalMachine=Restricted": pretend
+#                                       Get-ExecutionPolicy -Scope returned these (unlisted = Undefined)
+#   DEVICE_INVITES_TEST_PROFILE        use this file instead of $PROFILE.CurrentUserAllHosts
 #   DEVICE_INVITES_TEST_SKIP_USER_PATH  when 1, do not change the user PATH in the registry
 & {
     $ErrorActionPreference = 'Stop'
@@ -56,6 +58,25 @@
         return $true
     }
 
+    # The execution policy a NEW PowerShell window gets. This window may run
+    # with a Process-scope override (such as Bypass) that new windows don't
+    # have, so the Process scope is ignored.
+    function Get-NewSessionPolicy {
+        foreach ($scope in 'MachinePolicy', 'UserPolicy', 'CurrentUser', 'LocalMachine') {
+            if ($env:DEVICE_INVITES_TEST_POLICY_SCOPES) {
+                $p = 'Undefined'
+                foreach ($pair in ($env:DEVICE_INVITES_TEST_POLICY_SCOPES -split ',')) {
+                    $kv = $pair -split '=', 2
+                    if ($kv[0] -eq $scope) { $p = $kv[1] }
+                }
+            } else {
+                $p = [string](Get-ExecutionPolicy -Scope $scope)
+            }
+            if ($p -and $p -ne 'Undefined') { return $p }
+        }
+        return 'Restricted'
+    }
+
     try {
         Write-Host "Setting up $Cmd on this computer (device: $DeviceName)."
 
@@ -69,16 +90,38 @@
         $binDir = Join-Path (Join-Path $env:LOCALAPPDATA 'device-invites') 'bin'
         $shimFile = Join-Path $binDir "$Cmd.cmd"
         if ($env:DEVICE_INVITES_TEST_PROFILE) { $profileFile = $env:DEVICE_INVITES_TEST_PROFILE } else { $profileFile = $PROFILE.CurrentUserAllHosts }
-        if ($env:DEVICE_INVITES_TEST_POLICY) { $policy = $env:DEVICE_INVITES_TEST_POLICY } else { $policy = [string](Get-ExecutionPolicy) }
+        if ($env:DEVICE_INVITES_TEST_POLICY) { $policy = $env:DEVICE_INVITES_TEST_POLICY } else { $policy = Get-NewSessionPolicy }
 
+        # Read the profile in its own encoding, so writing it back changes only our block.
+        # Decoders are strict: bytes that aren't valid text in that encoding throw.
         $profileText = ''
-        $profileBom = $false
+        $profileEnc = New-Object System.Text.UTF8Encoding $false, $true
+        $profileUnreadable = $false
+        $ownProfileBlock = $false
         if ($profileFile -and (Test-Path -LiteralPath $profileFile)) {
             $bytes = [System.IO.File]::ReadAllBytes($profileFile)
-            $profileBom = ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
-            $profileText = [System.IO.File]::ReadAllText($profileFile)
+            $skip = 0
+            if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+                $profileEnc = New-Object System.Text.UTF8Encoding $true, $true; $skip = 3
+            } elseif ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) {
+                $profileEnc = New-Object System.Text.UnicodeEncoding $false, $true, $true; $skip = 2
+            } elseif ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF) {
+                $profileEnc = New-Object System.Text.UnicodeEncoding $true, $true, $true; $skip = 2
+            }
+            try {
+                $profileText = $profileEnc.GetString($bytes, $skip, $bytes.Length - $skip)
+                $ownProfileBlock = $profileText.Contains($MarkBegin) -and $profileText.Contains($MarkEnd)
+                if (($profileText.Contains($MarkBegin) -or $profileText.Contains($MarkEnd)) -and
+                    -not ($ownProfileBlock -and $profileText.IndexOf($MarkEnd) -gt $profileText.IndexOf($MarkBegin))) {
+                    throw "your profile $profileFile has the '$Cmd (device-invites)' marker lines out of order or only one of them. Remove them and run this again."
+                }
+            } catch [System.Text.DecoderFallbackException] {
+                # Probably an ANSI file. We won't edit it, but still recognise our own markers.
+                $profileUnreadable = $true
+                $latin = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
+                $ownProfileBlock = $latin.Contains($MarkBegin) -and $latin.Contains($MarkEnd)
+            }
         }
-        $ownProfileBlock = $profileText.Contains($MarkBegin) -and $profileText.Contains($MarkEnd)
 
         # 1. Refuse if the name is already taken by something this plugin did not make.
         $taken = @(Get-Command -Name $Cmd -All -ErrorAction SilentlyContinue | Where-Object {
@@ -126,6 +169,8 @@
         # 7. The PowerShell profile function, only when the profile can run.
         if (@('Restricted', 'AllSigned', 'Undefined') -contains $policy) {
             Write-Host "Your PowerShell execution policy is $policy, so your profile does not run. $Cmd works through $shimFile instead."
+        } elseif ($profileUnreadable) {
+            Write-Host "Your PowerShell profile ($profileFile) isn't saved as UTF-8 or UTF-16, so it was left alone. $Cmd works through $shimFile instead."
         } else {
             $fn = @'
 function __CMD__ {
@@ -155,7 +200,7 @@ function __CMD__ {
             }
             $profileDir = Split-Path -Parent $profileFile
             if ($profileDir) { New-Item -ItemType Directory -Force -Path $profileDir | Out-Null }
-            Write-Utf8File $profileFile $profileText $profileBom
+            [System.IO.File]::WriteAllText($profileFile, $profileText, $profileEnc)
             Write-Host "Added $Cmd to your PowerShell profile ($profileFile)."
         }
 

@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf16"
 )
 
 // The tests in this file run the rendered setup scripts in real shells.
@@ -119,12 +120,14 @@ func cleanEnv() []string {
 	return env
 }
 
-func modelsServer(t *testing.T, key string) *httptest.Server {
+func modelsServer(t *testing.T, keys ...string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v1/models" && r.Header.Get("x-api-key") == key {
-			w.Write([]byte(`{"data":[]}`))
-			return
+		for _, key := range keys {
+			if r.URL.Path == "/v1/models" && r.Header.Get("x-api-key") == key {
+				w.Write([]byte(`{"data":[]}`))
+				return
+			}
 		}
 		http.Error(w, "nope", http.StatusUnauthorized)
 	}))
@@ -305,7 +308,7 @@ const userRC = "# my settings\nexport FOO=1\nalias ll='ls -l'\nbolter() { echo h
 
 func TestBashRerunIdempotent(t *testing.T) {
 	b := newBashEnv(t)
-	srv := modelsServer(t, testKey)
+	srv := modelsServer(t, testKey, testKey+"2")
 	rcPath := filepath.Join(b.home, ".bashrc")
 	os.WriteFile(rcPath, []byte(userRC), 0o644)
 	if out, code := b.install(t, data(srv.URL)); code != 0 {
@@ -317,8 +320,8 @@ func TestBashRerunIdempotent(t *testing.T) {
 
 	d := data(srv.URL)
 	d.Key = testKey + "2" // re-invite: new key replaces the old one
-	if out, _ := b.install(t, d); !strings.Contains(out, "bolt") {
-		t.Fatalf("second run output:\n%s", out)
+	if out, code := b.install(t, d); code != 0 || !strings.Contains(out, "SUCCESS") {
+		t.Fatalf("second run exit %d:\n%s", code, out)
 	}
 	rc := readFile(t, rcPath)
 	before, _, after := splitBlock(t, rc)
@@ -344,8 +347,97 @@ func TestBashZshrcOnly(t *testing.T) {
 	if before != userRC {
 		t.Errorf("zshrc user text changed: %q", before)
 	}
-	if exists(filepath.Join(b.home, ".bashrc")) {
-		t.Error(".bashrc created although .zshrc exists")
+	// SHELL is bash here, so bash's startup file is created as well.
+	splitBlock(t, readFile(t, filepath.Join(b.home, ".bashrc")))
+}
+
+// A zsh user (macOS default) with an old ~/.bashrc and no ~/.zshrc must get
+// the block in ~/.zshrc too, or zsh never sees the command.
+func TestBashZshUserWithOnlyBashrc(t *testing.T) {
+	b := newBashEnv(t)
+	b.shell = "/bin/zsh"
+	srv := modelsServer(t, testKey)
+	os.WriteFile(filepath.Join(b.home, ".bashrc"), []byte(userRC), 0o644)
+	if out, code := b.install(t, data(srv.URL)); code != 0 || !strings.Contains(out, "SUCCESS") {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	before, _, _ := splitBlock(t, readFile(t, filepath.Join(b.home, ".bashrc")))
+	if before != userRC {
+		t.Errorf("bashrc user text changed: %q", before)
+	}
+	before, _, after := splitBlock(t, readFile(t, filepath.Join(b.home, ".zshrc")))
+	if before != "" || after != "\n" {
+		t.Errorf("new zshrc = %q ... %q", before, after)
+	}
+}
+
+func TestBashRefusesReversedMarkers(t *testing.T) {
+	for _, rc := range []string{
+		"export A=1\n" + endMark + "\nold\n" + beginMark + "\nexport B=2\n",
+		"export A=1\n" + beginMark + "\nold\n",
+		beginMark + "\nx\n" + endMark + "\n" + beginMark + "\ny\n" + endMark + "\n",
+	} {
+		b := newBashEnv(t)
+		srv := modelsServer(t, testKey)
+		rcPath := filepath.Join(b.home, ".bashrc")
+		os.WriteFile(rcPath, []byte(rc), 0o644)
+		beforeTree := listTree(t, b.home)
+		out, code := b.install(t, data(srv.URL))
+		if code == 0 || !strings.Contains(out, "marker lines") {
+			t.Errorf("rc %q: exit %d:\n%s", rc, code, out)
+		}
+		if readFile(t, rcPath) != rc {
+			t.Errorf("rc %q changed", rc)
+		}
+		if got := listTree(t, b.home); strings.Join(got, "\n") != strings.Join(beforeTree, "\n") {
+			t.Errorf("rc %q: files written: %v", rc, got)
+		}
+	}
+}
+
+// Appending to a CRLF file without a final newline keeps every existing byte,
+// and a rerun (replace path) leaves the whole file byte-identical.
+func TestBashCRLFNoTrailingNewline(t *testing.T) {
+	b := newBashEnv(t)
+	srv := modelsServer(t, testKey)
+	rcPath := filepath.Join(b.home, ".bashrc")
+	user := "export A=1\r\nalias ll='ls -l'\r\nexport B=2"
+	os.WriteFile(rcPath, []byte(user), 0o644)
+	if out, code := b.install(t, data(srv.URL)); code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	first := readFile(t, rcPath)
+	before, _, after := splitBlock(t, first)
+	if before != user+"\n" || after != "\n" {
+		t.Errorf("append changed user bytes: before=%q after=%q", before, after)
+	}
+	if out, code := b.install(t, data(srv.URL)); code != 0 {
+		t.Fatalf("rerun exit %d:\n%s", code, out)
+	}
+	if got := readFile(t, rcPath); got != first {
+		t.Errorf("rerun changed the file:\n%q\n%q", first, got)
+	}
+}
+
+// Replacing a block keeps CRLF block lines CRLF and keeps a missing final newline missing.
+func TestBashReplaceKeepsLineEndings(t *testing.T) {
+	b := newBashEnv(t)
+	srv := modelsServer(t, testKey)
+	rcPath := filepath.Join(b.home, ".bashrc")
+	rc := "export A=1\r\n" + beginMark + "\r\nold line\r\n" + endMark + "\r\nexport B=2"
+	os.WriteFile(rcPath, []byte(rc), 0o644)
+	if out, code := b.install(t, data(srv.URL)); code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	before, block, after := splitBlock(t, readFile(t, rcPath))
+	if before != "export A=1\r\n" || after != "\r\nexport B=2" {
+		t.Errorf("before=%q after=%q", before, after)
+	}
+	if strings.Contains(block, "old line") || !strings.Contains(block, "bolt() {") {
+		t.Errorf("block not replaced: %q", block)
+	}
+	if strings.Count(block, "\r\n") != 2 || strings.Count(block, "\n") != 2 {
+		t.Errorf("block line endings not CRLF: %q", block)
 	}
 }
 
@@ -495,7 +587,8 @@ type pwshEnv struct {
 	pwsh                       string
 	appdata, local, user, prof string
 	bin                        string
-	policy                     string
+	policy                     string // DEVICE_INVITES_TEST_POLICY; "" leaves it unset
+	scopes                     string // DEVICE_INVITES_TEST_POLICY_SCOPES; "" leaves it unset
 }
 
 func newPwshEnv(t *testing.T) *pwshEnv {
@@ -515,10 +608,21 @@ func (e *pwshEnv) env() []string {
 	if runtime.GOOS == "windows" {
 		sys = os.Getenv("SystemRoot") + `\System32`
 	}
-	return append(cleanEnv(),
+	var env []string
+	for _, kv := range cleanEnv() {
+		if !strings.HasPrefix(strings.ToUpper(kv), "DEVICE_INVITES_TEST_POLICY") {
+			env = append(env, kv)
+		}
+	}
+	if e.policy != "" {
+		env = append(env, "DEVICE_INVITES_TEST_POLICY="+e.policy)
+	}
+	if e.scopes != "" {
+		env = append(env, "DEVICE_INVITES_TEST_POLICY_SCOPES="+e.scopes)
+	}
+	return append(env,
 		"APPDATA="+e.appdata, "LOCALAPPDATA="+e.local, "USERPROFILE="+e.user,
 		"PATH="+e.bin+string(os.PathListSeparator)+sys,
-		"DEVICE_INVITES_TEST_POLICY="+e.policy,
 		"DEVICE_INVITES_TEST_PROFILE="+e.prof,
 		"DEVICE_INVITES_TEST_SKIP_USER_PATH=1",
 		"NO_PROXY=*", "HTTP_PROXY=", "HTTPS_PROXY=",
@@ -529,7 +633,9 @@ func (e *pwshEnv) env() []string {
 // pwshRun runs a command in a fresh pwsh with no profile.
 func (e *pwshEnv) run(t *testing.T, command string) string {
 	t.Helper()
-	cmd := exec.Command(e.pwsh, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command)
+	// -ExecutionPolicy Bypass sets a Process-scope policy, like many real
+	// sessions have; the script must ignore it when deciding about the profile.
+	cmd := exec.Command(e.pwsh, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command)
 	cmd.Env = e.env()
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -698,5 +804,111 @@ func TestPwshShimAndProfileRunClaude(t *testing.T) {
 	}
 	if !strings.Contains(got, "after=[][]") {
 		t.Errorf("profile function leaked env:\n%s", got)
+	}
+}
+
+const profileUser = "# my profile\r\nSet-Alias ll Get-ChildItem\r\n"
+
+func utf16le(s string) []byte {
+	b := []byte{0xFF, 0xFE}
+	for _, r := range utf16.Encode([]rune(s)) {
+		b = append(b, byte(r), byte(r>>8))
+	}
+	return b
+}
+
+func fromUTF16LE(t *testing.T, b []byte) string {
+	t.Helper()
+	if len(b) < 2 || b[0] != 0xFF || b[1] != 0xFE || len(b)%2 != 0 {
+		t.Fatalf("not UTF-16 LE with BOM: % x", b[:min(len(b), 8)])
+	}
+	u := make([]uint16, 0, len(b)/2)
+	for i := 2; i < len(b); i += 2 {
+		u = append(u, uint16(b[i])|uint16(b[i+1])<<8)
+	}
+	return string(utf16.Decode(u))
+}
+
+func TestPwshUTF16Profile(t *testing.T) {
+	e := newPwshEnv(t)
+	srv := modelsServer(t, testKey)
+	os.WriteFile(e.prof, utf16le(profileUser), 0o644)
+	e.install(t, data(srv.URL))
+	raw, _ := os.ReadFile(e.prof)
+	before, _, _ := splitBlock(t, fromUTF16LE(t, raw))
+	if before != profileUser {
+		t.Errorf("profile user text changed: %q", before)
+	}
+	e.install(t, data(srv.URL))
+	raw, _ = os.ReadFile(e.prof)
+	before, _, _ = splitBlock(t, fromUTF16LE(t, raw))
+	if before != profileUser {
+		t.Errorf("profile user text changed on rerun: %q", before)
+	}
+}
+
+func TestPwshAnsiProfileLeftAlone(t *testing.T) {
+	e := newPwshEnv(t)
+	srv := modelsServer(t, testKey)
+	ansi := []byte("# caf\xe9\r\nSet-Alias ll Get-ChildItem\r\n") // Windows-1252, not valid UTF-8
+	os.WriteFile(e.prof, ansi, 0o644)
+	out := e.install(t, data(srv.URL))
+	if got, _ := os.ReadFile(e.prof); string(got) != string(ansi) {
+		t.Errorf("ANSI profile changed: % x", got)
+	}
+	if !strings.Contains(out, "left alone") || !strings.Contains(out, "SUCCESS") || !exists(e.shim()) {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+func TestPwshRefusesReversedProfileMarkers(t *testing.T) {
+	e := newPwshEnv(t)
+	srv := modelsServer(t, testKey)
+	prof := "x\r\n" + endMark + "\r\n" + beginMark + "\r\n"
+	os.WriteFile(e.prof, []byte(prof), 0o644)
+	out := e.install(t, data(srv.URL))
+	if !strings.Contains(out, "marker lines") || strings.Contains(out, "SUCCESS") {
+		t.Errorf("output:\n%s", out)
+	}
+	if readFile(t, e.prof) != prof || exists(e.shim()) || exists(filepath.Join(e.appdata, "bolt")) {
+		t.Error("files written despite broken markers")
+	}
+}
+
+// Without DEVICE_INVITES_TEST_POLICY the script judges the policy a new
+// window gets from the persistent scopes, ignoring this session's Process
+// scope (pwsh runs with -ExecutionPolicy Bypass in these tests).
+func TestPwshNewSessionPolicy(t *testing.T) {
+	cases := []struct {
+		scopes  string
+		profile bool
+	}{
+		{"MachinePolicy=Undefined", false}, // all Undefined: Restricted
+		{"CurrentUser=RemoteSigned", true},
+		{"LocalMachine=RemoteSigned", true},
+		{"CurrentUser=Unrestricted,LocalMachine=Restricted", true},
+		{"MachinePolicy=AllSigned,CurrentUser=Unrestricted", false},
+		{"UserPolicy=Restricted,LocalMachine=Bypass", false},
+	}
+	for _, c := range cases {
+		e := newPwshEnv(t)
+		e.policy = ""
+		e.scopes = c.scopes
+		srv := modelsServer(t, testKey)
+		out := e.install(t, data(srv.URL))
+		if exists(e.prof) != c.profile || !strings.Contains(out, "SUCCESS") {
+			t.Errorf("scopes %q: profile written=%v, want %v\n%s", c.scopes, exists(e.prof), c.profile, out)
+		}
+	}
+}
+
+// With no hooks at all the real Get-ExecutionPolicy -Scope calls run (read-only).
+func TestPwshRealPolicyLookup(t *testing.T) {
+	e := newPwshEnv(t)
+	e.policy = ""
+	srv := modelsServer(t, testKey)
+	out := e.install(t, data(srv.URL))
+	if !strings.Contains(out, "SUCCESS") || strings.Contains(out, "Setup failed") {
+		t.Errorf("output:\n%s", out)
 	}
 }

@@ -29,20 +29,33 @@ fail() {
 	exit 1
 }
 
-# has_block FILE: true when FILE holds both of this plugin's marker lines.
-has_block() {
-	[ -f "$1" ] && grep -qxF "$MARK_BEGIN" "$1" && grep -qxF "$MARK_END" "$1"
+# block_state FILE: prints "none" (no marker lines), "ok" (one begin line
+# followed later by one end line) or "bad" (anything else). Lines ending in
+# CR (Windows line endings) still count.
+block_state() {
+	if [ ! -f "$1" ]; then echo none; return; fi
+	awk -v BINMODE=3 -v b="$MARK_BEGIN" -v e="$MARK_END" '
+		{ l = $0; sub(/\r$/, "", l) }
+		l == b { nb++; if (!bl) bl = NR }
+		l == e { ne++; if (!el) el = NR }
+		END {
+			if (nb == 0 && ne == 0) print "none"
+			else if (nb == 1 && ne == 1 && bl < el) print "ok"
+			else print "bad"
+		}
+	' "$1"
 }
 
 # defines_cmd FILE: true when FILE defines $CMD (alias or function) outside our block.
 defines_cmd() {
 	[ -f "$1" ] || return 1
-	awk -v b="$MARK_BEGIN" -v e="$MARK_END" -v c="$CMD" '
+	awk -v BINMODE=3 -v b="$MARK_BEGIN" -v e="$MARK_END" -v c="$CMD" '
 		BEGIN { re = "^[ \t]*(alias[ \t]+" c "=|function[ \t]+" c "([ \t({]|$)|" c "[ \t]*\\(\\))" }
-		$0 == b { inb = 1; next }
-		$0 == e { inb = 0; next }
+		{ l = $0; sub(/\r$/, "", l) }
+		l == b { inb = 1; next }
+		l == e { inb = 0; next }
 		inb { next }
-		$0 ~ re { found = 1; exit }
+		l ~ re { found = 1; exit }
 		END { exit !found }
 	' "$1"
 }
@@ -52,12 +65,10 @@ printf 'Setting up %s on this computer (device: %s).\n' "$CMD" "$DEVICE_NAME"
 # 1. Refuse if the name is already taken by something this plugin did not make.
 OURS=0
 for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
-	[ -f "$rc" ] || continue
-	if has_block "$rc"; then
-		OURS=1
-	elif grep -qxF "$MARK_BEGIN" "$rc" || grep -qxF "$MARK_END" "$rc"; then
-		fail "$rc has only one of the '$CMD (device-invites)' marker lines. Remove it and run this again."
-	fi
+	case "$(block_state "$rc")" in
+		ok) OURS=1 ;;
+		bad) fail "$rc has the '$CMD (device-invites)' marker lines out of order, repeated or only one of them. Remove those lines and run this again." ;;
+	esac
 done
 if [ "$OURS" = 0 ]; then
 	TAKEN=0
@@ -93,23 +104,36 @@ BLOCK="$MARK_BEGIN
 $FUNC_LINE
 $MARK_END"
 
-if [ ! -f "$HOME/.bashrc" ] && [ ! -f "$HOME/.zshrc" ]; then
-	case "$(basename "${SHELL:-bash}")" in
-		zsh) NEW_RC="$HOME/.zshrc" ;;
-		*) NEW_RC="$HOME/.bashrc" ;;
-	esac
-	: > "$NEW_RC" || fail "could not create $NEW_RC"
+# Your login shell's startup file must exist, or that shell would never see the command.
+case "$(basename "${SHELL:-bash}")" in
+	zsh) LOGIN_RC="$HOME/.zshrc" ;;
+	*) LOGIN_RC="$HOME/.bashrc" ;;
+esac
+if [ ! -f "$LOGIN_RC" ]; then
+	: > "$LOGIN_RC" || fail "could not create $LOGIN_RC"
 fi
 
 for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
 	[ -f "$rc" ] || continue
-	if has_block "$rc"; then
+	if [ "$(block_state "$rc")" = ok ]; then
 		tmp="$rc.device-invites.tmp"
-		BLOCK="$BLOCK" awk -v b="$MARK_BEGIN" -v e="$MARK_END" '
-			$0 == b { if (!done) { print ENVIRON["BLOCK"]; done = 1 } skip = 1; next }
-			skip && $0 == e { skip = 0; next }
+		# Keep every other byte: CRLF lines stay CRLF, and a file without a
+		# final newline still has none. (BINMODE=3 stops awk builds for Windows
+		# from dropping CR; other awks ignore it.)
+		TRAIL=1
+		if [ -n "$(tail -c 1 "$rc")" ]; then TRAIL=0; fi
+		BLOCK="$BLOCK" awk -v BINMODE=3 -v b="$MARK_BEGIN" -v e="$MARK_END" -v trail="$TRAIL" '
+			function out(s) { printf "%s%s", (n++ ? "\n" : ""), s }
+			{ l = $0; cr = ""; if (sub(/\r$/, "", l)) cr = "\r" }
+			l == b {
+				blk = ENVIRON["BLOCK"]
+				if (cr != "") gsub(/\n/, "\r\n", blk)
+				out(blk cr); skip = 1; next
+			}
+			skip && l == e { skip = 0; next }
 			skip { next }
-			{ print }
+			{ out($0) }
+			END { if (trail && n) printf "\n" }
 		' "$rc" > "$tmp" || fail "could not update $rc"
 		# Copy back in place so the file keeps its permissions and links.
 		cat "$tmp" > "$rc" || fail "could not update $rc"
