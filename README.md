@@ -4,7 +4,7 @@ A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) plugin that gives 
 
 **Website:** [akhilasuraj.github.io/cliproxy-device-invites](https://akhilasuraj.github.io/cliproxy-device-invites/)
 
-This is stage 1 of the plugin. Automatic Cloudflare Tunnel setup and a status line for devices are planned but are not in this version (see [What isn't in this version](#what-isnt-in-this-version)).
+Devices also get a status line in Claude Code that shows the pool's usage (see [Status line on devices](#status-line-on-devices)). Automatic Cloudflare Tunnel setup is planned but is not in this version (see [What isn't in this version](#what-isnt-in-this-version)).
 
 ## Why
 
@@ -92,8 +92,22 @@ The device shows **Waiting for first use** until its first request, then **Activ
 - Adds the command:
   - **Linux and macOS:** a function between `# >>> <cmd> (device-invites) >>>` and `# <<< <cmd> (device-invites) <<<` marker lines in `~/.bashrc` and `~/.zshrc`, whichever exist. Your login shell's file is created if it's missing.
   - **Windows:** a `<cmd>.cmd` file in `%LOCALAPPDATA%\device-invites\bin`, whose folder is added to your **user** PATH, so the command works in PowerShell and Command Prompt. A matching function is also added to your PowerShell profile, but only when the execution policy a new window will get allows scripts. On the default policy (Restricted) the profile never runs, so only the `.cmd` file is used, and it works the same.
-- The command runs `claude --settings <settings file> "$@"` with `ANTHROPIC_BASE_URL` (your public address), `ANTHROPIC_AUTH_TOKEN` (read from the key file each time it runs) and `CLAUDE_CONFIG_DIR` set for that one run. In this version the settings file is just `{}`.
+- The command runs `claude --settings <settings file> "$@"` with `ANTHROPIC_BASE_URL` (your public address), `ANTHROPIC_AUTH_TOKEN` (read from the key file each time it runs) and `CLAUDE_CONFIG_DIR` set for that one run. The settings file is `<cmd>-settings.json`: `{}`, or the status line setting when Node.js 22 or newer is installed (see below). Setup rewrites this file on every run, so hand edits to it are replaced when setup runs again.
 - Writes nothing outside the user's own folders.
+
+### Status line on devices
+
+Claude Code on an invited laptop shows the proxy pool's usage in its status line:
+
+- **Which pool account is in use**, as a letter, for example `Account: B`. This is the account that served the most recent successful Claude request through the proxy, from any client.
+- **The 5-hour and weekly usage percentages**, with their reset times. They are that account's figures.
+- **The pool size**, for example `Pool: 3 accounts`.
+
+If the proxy can't be reached, it shows `Proxy: offline`. A reading taken from the status line's cache ends in `~`. A revoked device shows `Device: access revoked`.
+
+It needs **Node.js 22 or newer** on the laptop. Setup turns the status line on only if `node --version` reports 22 or newer, and then the settings file runs `npx -y cpa-statusline@1.3.0 --device`. Otherwise setup prints a message and the status line stays off. Install Node.js and run the invite again to turn it on. Devices set up before 0.2.0 need **Re-invite** to get it.
+
+The status line reads `/v0/resource/plugins/device-invites/usage` on your public address, with the device's own key. The reply holds the letter, the two percentages with reset times, and the number of accounts. No account emails or names ever reach the laptop.
 
 ### Devices
 
@@ -109,7 +123,7 @@ Click **Revoke** on a device. Its next request gets `401 This device's access wa
 
 - **Devices can't see which account they use.** Anthropic's responses can carry an `anthropic-organization-id` header that is unique to the account. For requests made with a device key, the plugin removes it from the response, for normal and streamed replies. Account emails appear only on your panel page. This covers successful responses. Upstream error replies can bypass response interceptors when the proxy's `passthrough-headers` setting is on, so keep it off (the default).
 - **Keys:** a device key is `dvk_` plus 32 random bytes. The plugin stores only a SHA-256 hash of keys and invite tokens, so `devices.json` can't be used to log in. The key itself lives only in the key file on the laptop.
-- **No outside requests.** The plugin makes none, sends no telemetry, and its pages load nothing from other sites.
+- **Outside requests.** The plugin sends no telemetry, and its pages load nothing from other sites. The status line's figures come from Anthropic's rate-limit headers on requests that pass through the proxy anyway. When the account in use has no figures from the last 10 minutes, the plugin may call Anthropic's usage endpoint (`https://api.anthropic.com/api/oauth/usage`) with that account's own token, at most once every 5 minutes per account. It makes no other outside calls.
 - **Disk:** one file, `devices.json`, written safely (temp file, then rename) and readable only by you. It holds devices, pending invites, usage totals and account letters. If it's corrupt, it is moved aside to `devices.json.corrupt-<unix time>` and the plugin starts empty.
 
 ## Security notes
@@ -122,7 +136,6 @@ Click **Revoke** on a device. Its next request gets `401 This device's access wa
 ## What isn't in this version
 
 - **Automatic tunnel setup** (stage 2). You set up your own public HTTPS address and enter it as `public_url`.
-- **A status line on devices** (stage 3). The settings file passed to `claude` is empty for now.
 - Per-device limits on models, quota or rate.
 - Clients other than Claude Code. A device key would work as an API key elsewhere, but the scripts only set up Claude Code.
 

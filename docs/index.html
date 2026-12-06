@@ -36,7 +36,7 @@
   "description": "A CLIProxyAPI plugin that gives each laptop its own key. Invite a device with a one-time link, run one command on it, and it gets a command that runs Claude Code through your proxy. See each device's usage and revoke any one of them.",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Windows, macOS, Linux",
-  "softwareVersion": "0.1.0",
+  "softwareVersion": "0.2.0",
   "url": "https://akhilasuraj.github.io/cliproxy-device-invites/",
   "downloadUrl": "https://github.com/akhilasuraj/cliproxy-device-invites/releases",
   "codeRepository": "https://github.com/akhilasuraj/cliproxy-device-invites",
@@ -448,7 +448,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
             <a class="btn ghost" href="https://github.com/akhilasuraj/cliproxy-device-invites">View on GitHub</a>
           </div>
           <ul class="chips" aria-label="Release details">
-            <li class="chip">Version 0.1.0 (stage 1)</li>
+            <li class="chip">Version 0.2.0</li>
             <li class="chip">Free, MIT license</li>
             <li class="chip">Windows, macOS, Linux</li>
             <li class="chip">amd64 and arm64</li>
@@ -548,6 +548,11 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
           <p>Where the proxy's usage record says which Claude account served a device, the list shows "mostly on B". Which letter means which account is only on your panel page.</p>
         </article>
         <article class="card glass">
+          <span class="icon t-mint" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M7 11h10"/></svg></span>
+          <h3>A status line on devices</h3>
+          <p>Claude Code on the laptop shows which pool account is in use as a letter ("Account: B"), the 5-hour and weekly usage with reset times, and the pool size. No account emails or names reach the laptop. It needs Node.js 22 or newer there; devices set up before 0.2.0 need <strong>Re-invite</strong>.</p>
+        </article>
+        <article class="card glass">
           <span class="icon t-peach" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 17l6-5-6-5M12 19h8"/></svg></span>
           <h3>Leaves <code>claude</code> alone</h3>
           <p>The new command has its own Claude Code folder. A laptop with its own Claude subscription keeps using it with plain <code>claude</code>.</p>
@@ -643,6 +648,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
             <li>Creates a separate Claude Code folder, <code>~/.claude-&lt;cmd&gt;/</code>. Your normal Claude Code settings and login aren't touched.</li>
             <li>Linux and macOS: adds a function between marked lines in <code>~/.bashrc</code> and <code>~/.zshrc</code>. Windows: adds <code>&lt;cmd&gt;.cmd</code> in <code>%LOCALAPPDATA%\device-invites\bin</code> and puts that folder on your user PATH.</li>
             <li>Refuses to continue if a command with that name already exists and wasn't made by this plugin.</li>
+            <li>Writes <code>&lt;cmd&gt;-settings.json</code> on every run. It turns the status line on only if Node.js 22 or newer is installed, otherwise setup prints a message and the status line stays off. Hand edits to that file are replaced when setup runs again.</li>
             <li>Writes nothing outside the user's own folders.</li>
           </ul>
           <p>Full details are in the <a href="https://github.com/akhilasuraj/cliproxy-device-invites#what-the-script-does-on-the-laptop">README</a>.</p>
@@ -666,18 +672,17 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         <ul>
           <li><strong>Devices can't see which account they use.</strong> For requests made with a device key, the plugin removes the <code>anthropic-organization-id</code> response header, for normal and streamed replies. Account emails appear only on your panel page. This covers successful responses; keep the proxy's <code>passthrough-headers</code> setting off (the default) so error replies don't carry it.</li>
           <li><strong>Keys are stored hashed.</strong> A device key is <code>dvk_</code> plus 32 random bytes. The plugin keeps only SHA-256 hashes of keys and invite tokens, so <code>devices.json</code> can't be used to log in. The key itself lives only in the key file on the laptop.</li>
-          <li><strong>No outside requests.</strong> The plugin makes none, sends no telemetry, and its pages load nothing from other sites.</li>
+          <li><strong>Outside requests.</strong> The plugin sends no telemetry, and its pages load nothing from other sites. The status line's figures come from Anthropic's rate-limit headers on requests that pass through the proxy anyway. When the account in use has no figures from the last 10 minutes, the plugin may call Anthropic's usage endpoint (<code>https://api.anthropic.com/api/oauth/usage</code>) with that account's own token, at most once every 5 minutes per account. It makes no other outside calls.</li>
           <li><strong>One file on disk,</strong> <code>devices.json</code>, readable only by you. It holds devices, pending invites, usage totals and account letters.</li>
           <li><strong>Panel data needs your management key.</strong> Invite pages and setup scripts are public by design, but give nothing out without a valid invite token.</li>
           <li>The source code is public on <a href="https://github.com/akhilasuraj/cliproxy-device-invites">GitHub</a>.</li>
         </ul>
       </div>
       <div class="panel glass later" id="roadmap">
-        <span class="chip">Stage 1</span>
+        <span class="chip">Planned</span>
         <h2>Not in this version yet</h2>
         <ul>
           <li><strong>Automatic Cloudflare Tunnel setup</strong> is planned for stage 2. For now you bring your own public HTTPS address.</li>
-          <li><strong>A status line on devices</strong> is planned for stage 3.</li>
           <li><strong>A plugin store listing</strong> is planned; until then, install it by hand from Releases.</li>
           <li>No per-device limits on models, quota or rate.</li>
           <li>Setup scripts configure Claude Code only.</li>

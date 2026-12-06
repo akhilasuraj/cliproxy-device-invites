@@ -16,7 +16,7 @@ Device Invites is a CLIProxyAPI plugin. The owner creates a single-use invite li
 
 ## Positioning
 
-Per-device keys with no software or login on the laptop beyond one setup command, unlike VPN-style tools. A plugin inside the owner's own proxy, not a hosted service. Installed by hand from GitHub Releases for now; a CLIProxyAPI plugin store listing is planned. Stage 1 expects the owner to provide their own public HTTPS address; automatic Cloudflare Tunnel setup and a device status line come later.
+Per-device keys with no software or login on the laptop beyond one setup command, unlike VPN-style tools. A plugin inside the owner's own proxy, not a hosted service. Installed by hand from GitHub Releases for now; a CLIProxyAPI plugin store listing is planned. The owner provides their own public HTTPS address; automatic Cloudflare Tunnel setup comes later. Invited laptops get a Claude Code status line that shows the pool's usage.
 
 ## Operating Context
 
@@ -30,16 +30,18 @@ Per-device keys with no software or login on the laptop beyond one setup command
 - Plugin id `device-invites`, title "Device Invites". Registers a frontend auth provider (never exclusive, so native keys keep working), management routes, a usage plugin and response interceptors.
 - Device key: `dvk_` plus 32 random bytes. Only SHA-256 hashes of keys and invite tokens are stored. Unknown key: 401 "Unknown device key". Revoked key: 401 "This device's access was revoked".
 - Invites last 30 minutes and work once; fetching the script uses the invite, opening the page doesn't.
-- Resource routes are public and GET-only: `/invite`, `/setup.sh`, `/setup.ps1`, and the panel shell `/devices`. Management routes (`page`, `invites`, `invites/cancel`, `devices/revoke`) live under `/v0/management/device-invites/`. No route path outside `/v0/management/` contains the word "management", so an edge rule that blocks that word still lets invites work.
+- Resource routes are public and GET-only: `/invite`, `/setup.sh`, `/setup.ps1`, `/usage` (needs a device key) and the panel shell `/devices`. Management routes (`page`, `invites`, `invites/cancel`, `devices/revoke`) live under `/v0/management/device-invites/`. No route path outside `/v0/management/` contains the word "management", so an edge rule that blocks that word still lets invites work.
 - Removes the `anthropic-organization-id` response header for device requests.
 - Files on disk: `devices.json` (mode 0600) in the user config folder or `data_dir`. On a laptop: a key file, a `.claude-<cmd>` folder, a marked block in shell startup files or the PowerShell profile, and on Windows a `.cmd` file whose folder is on the user PATH.
-- Stage 1 only: no automatic tunnel, no device status line, no per-device limits.
+- Device status line: needs Node.js 22 or newer on the laptop, otherwise setup leaves it off (running the invite again after installing Node turns it on). Setup writes `<cmd>-settings.json` with `npx -y cpa-statusline@1.3.0 --device` and rewrites that file on every run, so hand edits are replaced. It reads the public GET route `/usage` with the device's own key and shows the account letter ("Account: B"), 5-hour and weekly percentages with reset times, and the pool size. No emails or names reach the laptop. Failures show "Proxy: offline", a cached reading ends in "~", and a revoked device shows "Device: access revoked". Devices set up before 0.2.0 need Re-invite.
+- The figures come from Anthropic's rate-limit headers on requests the proxy already handles. When the account in use has none from the last 10 minutes, the plugin may call `https://api.anthropic.com/api/oauth/usage` with that account's own token, at most once every 5 minutes per account. That is its only outside call.
+- No automatic tunnel and no per-device limits.
 - Terms used in the UI: Waiting for first use, Active, Revoked, Expired, Used; "invite", "device", "public address", "account letters".
 
 ## Brand Commitments
 
 - Name: Device Invites. MIT licensed, open source on GitHub (akhilasuraj/cliproxy-device-invites).
-- The panel page must fit the CLIProxyAPI management panel (same tokens as use-it-or-lose-it), work at phone width, and make no outside requests.
+- The panel page must fit the CLIProxyAPI management panel (same tokens as use-it-or-lose-it), work at phone width, and make no outside requests from the page itself.
 - Plain, honest copy: short sentences that say what the plugin does and its limits.
 
 ## Evidence on Hand
