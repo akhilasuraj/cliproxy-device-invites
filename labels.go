@@ -24,3 +24,20 @@ func labelName(n int) string {
 	}
 	return string(b)
 }
+
+// ensureLabel returns the label of authID. The store is marked dirty only when
+// a new label is assigned, so a known account never causes a rewrite of the
+// data file.
+func ensureLabel(s *Store, authID string) string {
+	if authID == "" {
+		return ""
+	}
+	var l string
+	var known bool
+	s.Read(func(st *State) { l, known = st.Labels[authID] })
+	if known {
+		return l
+	}
+	s.Touch(func(st *State) { l = labelFor(st, authID) }) // labelFor is idempotent if another caller won the race
+	return l
+}

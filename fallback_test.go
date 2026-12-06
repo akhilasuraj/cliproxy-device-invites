@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"sync/atomic"
 	"testing"
@@ -8,7 +9,7 @@ import (
 )
 
 // resetFallback gives a test a clean slate and a fake fetcher.
-func resetFallback(t *testing.T, fetch func(string) (accountQuota, error)) {
+func resetFallback(t *testing.T, fetch func(context.Context, string) (accountQuota, error)) {
 	t.Helper()
 	quotaMu.Lock()
 	quotaByAuth = map[string]accountQuota{}
@@ -28,7 +29,7 @@ func resetFallback(t *testing.T, fetch func(string) (accountQuota, error)) {
 
 func TestMaybeRefreshSkipsFresh(t *testing.T) {
 	var calls atomic.Int32
-	resetFallback(t, func(string) (accountQuota, error) { calls.Add(1); return accountQuota{}, nil })
+	resetFallback(t, func(context.Context, string) (accountQuota, error) { calls.Add(1); return accountQuota{}, nil })
 	now := time.Now()
 	setQuota("a", accountQuota{ObservedAt: now.Add(-2 * time.Minute)})
 	maybeRefreshQuota("a", now)
@@ -41,7 +42,7 @@ func TestMaybeRefreshSkipsFresh(t *testing.T) {
 func TestMaybeRefreshFetchesStale(t *testing.T) {
 	var calls atomic.Int32
 	want := accountQuota{FiveHour: &quotaWindow{Percent: 42}, ObservedAt: time.Now()}
-	resetFallback(t, func(id string) (accountQuota, error) {
+	resetFallback(t, func(_ context.Context, id string) (accountQuota, error) {
 		if id != "a" {
 			t.Errorf("fetched %q", id)
 		}
@@ -63,7 +64,7 @@ func TestMaybeRefreshFetchesStale(t *testing.T) {
 
 func TestMaybeRefreshUnknownAccountFetches(t *testing.T) {
 	var calls atomic.Int32
-	resetFallback(t, func(string) (accountQuota, error) { calls.Add(1); return accountQuota{}, nil })
+	resetFallback(t, func(context.Context, string) (accountQuota, error) { calls.Add(1); return accountQuota{}, nil })
 	maybeRefreshQuota("new", time.Now())
 	stopFallback()
 	if calls.Load() != 1 {
@@ -73,7 +74,10 @@ func TestMaybeRefreshUnknownAccountFetches(t *testing.T) {
 
 func TestMaybeRefreshRateLimited(t *testing.T) {
 	var calls atomic.Int32
-	resetFallback(t, func(string) (accountQuota, error) { calls.Add(1); return accountQuota{}, errors.New("x") })
+	resetFallback(t, func(context.Context, string) (accountQuota, error) {
+		calls.Add(1)
+		return accountQuota{}, errors.New("x")
+	})
 	now := time.Now()
 	maybeRefreshQuota("a", now)
 	maybeRefreshQuota("a", now.Add(time.Minute))
@@ -89,7 +93,7 @@ func TestMaybeRefreshRateLimited(t *testing.T) {
 }
 
 func TestMaybeRefreshErrorKeepsOld(t *testing.T) {
-	resetFallback(t, func(string) (accountQuota, error) { return accountQuota{}, errors.New("boom") })
+	resetFallback(t, func(context.Context, string) (accountQuota, error) { return accountQuota{}, errors.New("boom") })
 	now := time.Now()
 	old := accountQuota{Weekly: &quotaWindow{Percent: 7}, ObservedAt: now.Add(-11 * time.Minute)}
 	setQuota("a", old)
@@ -102,7 +106,7 @@ func TestMaybeRefreshErrorKeepsOld(t *testing.T) {
 }
 
 func TestMaybeRefreshSurvivesPanic(t *testing.T) {
-	resetFallback(t, func(string) (accountQuota, error) { panic("bad") })
+	resetFallback(t, func(context.Context, string) (accountQuota, error) { panic("bad") })
 	maybeRefreshQuota("a", time.Now())
 	stopFallback() // would crash the test binary if the panic escaped
 }
@@ -144,7 +148,11 @@ func TestTokenStale(t *testing.T) {
 func TestStopFallbackWaits(t *testing.T) {
 	var done atomic.Bool
 	release := make(chan struct{})
-	resetFallback(t, func(string) (accountQuota, error) { <-release; done.Store(true); return accountQuota{}, nil })
+	resetFallback(t, func(context.Context, string) (accountQuota, error) {
+		<-release
+		done.Store(true)
+		return accountQuota{}, nil
+	})
 	maybeRefreshQuota("a", time.Now())
 	go func() { time.Sleep(50 * time.Millisecond); close(release) }()
 	stopFallback()
@@ -152,7 +160,7 @@ func TestStopFallbackWaits(t *testing.T) {
 		t.Fatal("stopFallback returned before the running fetch finished")
 	}
 	var calls atomic.Int32
-	fetchAccountUsage = func(string) (accountQuota, error) { calls.Add(1); return accountQuota{}, nil }
+	fetchAccountUsage = func(context.Context, string) (accountQuota, error) { calls.Add(1); return accountQuota{}, nil }
 	maybeRefreshQuota("b", time.Now())
 	fallbackWG.Wait()
 	if calls.Load() != 0 {
@@ -168,11 +176,29 @@ func TestEmptyUsageResponseIsAnError(t *testing.T) {
 	}
 	// runFetch must then keep the old figures and not stamp ObservedAt.
 	old := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
-	resetFallback(t, func(string) (accountQuota, error) { return parseUsage([]byte(`{}`)) })
+	resetFallback(t, func(context.Context, string) (accountQuota, error) { return parseUsage([]byte(`{}`)) })
 	setQuota("a", accountQuota{FiveHour: &quotaWindow{Percent: 40}, ObservedAt: old})
 	maybeRefreshQuota("a", old.Add(time.Hour))
 	stopFallback()
 	if q, _ := quotaFor("a"); q.FiveHour == nil || q.FiveHour.Percent != 40 || !q.ObservedAt.Equal(old) {
 		t.Fatalf("figures overwritten: %+v", q)
+	}
+}
+
+func TestStopFallbackCancelsRunningFetch(t *testing.T) {
+	started := make(chan struct{})
+	resetFallback(t, func(ctx context.Context, _ string) (accountQuota, error) {
+		close(started)
+		<-ctx.Done()
+		return accountQuota{}, ctx.Err()
+	})
+	maybeRefreshQuota("a", time.Now())
+	<-started
+	done := make(chan struct{})
+	go func() { stopFallback(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("stopFallback did not cancel the blocked fetch")
 	}
 }

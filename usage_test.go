@@ -243,3 +243,26 @@ func TestShutdownFlushes(t *testing.T) {
 		}
 	})
 }
+
+func TestFeedQuotaMarksStoreDirtyOnlyForNewLabel(t *testing.T) {
+	st := setupStore(t)
+	rec := pluginapi.UsageRecord{Provider: "claude", AuthID: "auth-1"}
+	feedQuota(rec)
+	if err := st.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	feedQuota(rec) // same account: nothing new to save
+	st.mu.Lock()
+	dirty := st.dirty
+	st.mu.Unlock()
+	if dirty {
+		t.Fatal("known account marked the store dirty")
+	}
+	feedQuota(pluginapi.UsageRecord{Provider: "claude", AuthID: "auth-2"})
+	st.mu.Lock()
+	dirty = st.dirty
+	st.mu.Unlock()
+	if !dirty {
+		t.Fatal("new label did not mark the store dirty")
+	}
+}

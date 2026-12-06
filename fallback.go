@@ -45,20 +45,26 @@ var (
 	fallbackStopped bool
 	fallbackWG      sync.WaitGroup
 	fallbackTried   = map[string]time.Time{} // last attempt per account
+
+	// fallbackCtx is cancelled by stopFallback so a running fetch ends at once.
+	fallbackCtx, fallbackCancel = context.WithCancel(context.Background())
 )
 
 // startFallback allows fetches (again, after a stop).
 func startFallback() {
 	fallbackMu.Lock()
+	fallbackCancel() // release a previous context
+	fallbackCtx, fallbackCancel = context.WithCancel(context.Background())
 	fallbackStopped = false
 	fallbackMu.Unlock()
 }
 
 // stopFallback refuses new fetches and waits for the running ones, so nothing
-// calls the host after shutdown. The wait is bounded by the HTTP timeout.
+// calls the host after shutdown. Running fetches are cancelled, so the wait is short.
 func stopFallback() {
 	fallbackMu.Lock()
 	fallbackStopped = true
+	fallbackCancel() // ends running HTTP requests, so the wait is short
 	fallbackMu.Unlock()
 	fallbackWG.Wait()
 }
@@ -83,16 +89,18 @@ func maybeRefreshQuota(authID string, now time.Time) {
 	}
 	fallbackTried[authID] = now
 	fallbackWG.Add(1)
-	go runFetch(authID, now)
+	go runFetch(fallbackCtx, authID, now)
 }
 
-func runFetch(authID string, started time.Time) {
+func runFetch(parent context.Context, authID string, started time.Time) {
 	defer fallbackWG.Done()
 	// A plugin panic would take the whole proxy down.
 	defer func() {
 		_ = recover() // the old figures stay
 	}()
-	q, err := fetchAccountUsage(authID)
+	ctx, cancel := context.WithTimeout(parent, usageHTTPTimeout)
+	defer cancel()
+	q, err := fetchAccountUsage(ctx, authID)
 	if err != nil {
 		return // the old figures stay; the next attempt is at least fetchRetryEvery away
 	}
@@ -108,7 +116,7 @@ func runFetch(authID string, started time.Time) {
 
 // realFetchAccountUsage reads the account's token from the host and asks
 // Anthropic for its usage.
-func realFetchAccountUsage(authID string) (accountQuota, error) {
+func realFetchAccountUsage(ctx context.Context, authID string) (accountQuota, error) {
 	index, err := authIndexFor(authID)
 	if err != nil {
 		return accountQuota{}, err
@@ -135,8 +143,6 @@ func realFetchAccountUsage(authID string) (accountQuota, error) {
 		return accountQuota{}, errTokenRenewing
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), usageHTTPTimeout)
-	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, usageURL, nil)
 	if err != nil {
 		return accountQuota{}, err

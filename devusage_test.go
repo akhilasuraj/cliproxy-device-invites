@@ -168,6 +168,8 @@ func TestUsageRouteInUseWithoutFiguresStartsFetch(t *testing.T) {
 
 func TestUsageRouteCaches60s(t *testing.T) {
 	key, counts, _ := usageEnv(t)
+	noteServed("auth-1", usageT0)
+	setQuota("auth-1", accountQuota{FiveHour: &quotaWindow{Percent: 5}, ObservedAt: usageT0})
 	usageGet("GET", keyHdr(key), usageT0)
 	usageGet("GET", keyHdr(key), usageT0.Add(30*time.Second))
 	if *counts != 1 {
@@ -245,5 +247,18 @@ func TestUsageRouteThroughHandlePublic(t *testing.T) {
 	}
 	if err != nil || json.Unmarshal(raw, &env) != nil || env.Result.StatusCode != 200 || !strings.Contains(string(env.Result.Body), `"pool"`) {
 		t.Fatalf("%v %s", err, raw)
+	}
+}
+
+func TestUsageRouteColdStartBodyNotCached(t *testing.T) {
+	key, _, _ := usageEnv(t)
+	usageGet("GET", keyHdr(key), usageT0) // empty tracker: all-null body
+	noteServed("auth-1", usageT0.Add(time.Second))
+	setQuota("auth-1", accountQuota{FiveHour: &quotaWindow{Percent: 12}, ObservedAt: usageT0.Add(time.Second)})
+	r := usageGet("GET", keyHdr(key), usageT0.Add(10*time.Second))
+	var resp usageResponse
+	_ = json.Unmarshal(r.Body, &resp)
+	if resp.Pool.InUse == nil || resp.Pool.FiveHour == nil || resp.Pool.FiveHour.Percent != 12 {
+		t.Fatalf("figures not shown after cold start: %s", r.Body)
 	}
 }

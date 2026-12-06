@@ -106,8 +106,7 @@ func serveDeviceUsage(req pluginapi.ManagementRequest, now time.Time) pluginapi.
 	}
 	pool := usagePool{Accounts: accounts}
 	if known {
-		var letter string
-		currentStore().Touch(func(st *State) { letter = labelFor(st, inUse) })
+		letter := ensureLabel(currentStore(), inUse)
 		pool.InUse = &letter
 		pool.FiveHour = windowJSON(q.FiveHour)
 		pool.Weekly = windowJSON(q.Weekly)
@@ -120,7 +119,9 @@ func serveDeviceUsage(req pluginapi.ManagementRequest, now time.Time) pluginapi.
 	if mErr != nil {
 		return publicError()
 	}
-	if err == nil { // a failed count is not cached, so the next request retries
+	// A failed count, or a body without figures (nothing served yet), is not
+	// cached, so the next request retries.
+	if err == nil && (pool.FiveHour != nil || pool.Weekly != nil) {
 		usageCacheBody, usageCacheAt = body, now
 	}
 	return publicResp(http.StatusOK, "application/json", body)

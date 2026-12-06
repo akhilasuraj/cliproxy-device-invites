@@ -87,7 +87,7 @@ func feedQuota(rec pluginapi.UsageRecord) {
 	if rec.Latency > 0 {
 		at = at.Add(rec.Latency)
 	}
-	currentStore().Touch(func(st *State) { labelFor(st, rec.AuthID) })
+	ensureLabel(currentStore(), rec.AuthID)
 	recordQuota(rec.AuthID, rec.ResponseHeaders, at)
 	if !rec.Failed {
 		noteServed(rec.AuthID, at)
