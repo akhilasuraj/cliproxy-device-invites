@@ -156,3 +156,11 @@ func parseResetHeader(raw string) (time.Time, bool) {
 func isClaude(name string) bool {
 	return strings.EqualFold(strings.TrimSpace(name), "claude")
 }
+
+// quotaFor returns a copy of what is known about one account's quota.
+func quotaFor(authID string) (accountQuota, bool) {
+	quotaMu.Lock()
+	defer quotaMu.Unlock()
+	q, ok := quotaByAuth[authID]
+	return copyQuota(q), ok
+}

@@ -111,6 +111,7 @@ func currentStore() *Store {
 
 // shutdownPlugin runs when the host unloads the plugin: stop batching and save.
 func shutdownPlugin() {
+	stopFallback()
 	stopFlushLoop()
 	_ = currentStore().Flush()
 }
@@ -122,6 +123,7 @@ func handleMethod(method string, request []byte) ([]byte, error) {
 			return nil, err
 		}
 		startFlushLoop(defaultFlushEvery)
+		startFallback()
 		return okEnvelope(registration())
 	case pluginabi.MethodFrontendAuthIdentifier:
 		return okEnvelope(map[string]string{"identifier": pluginName})
