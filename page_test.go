@@ -263,3 +263,71 @@ func TestPageRouteBuildsLegendOutsideLock(t *testing.T) {
 		t.Fatalf("status %d called %v", r.Status, called)
 	}
 }
+
+func revokedFixture(names ...string) *State {
+	now := time.Now()
+	st := &State{Devices: []Device{{ID: "dev_live", Name: "Live Box", Command: "bolt", KeyHash: "k0", CreatedAt: now}}}
+	for i, n := range names {
+		st.Devices = append(st.Devices, Device{ID: "dev_r" + string(rune('a'+i)), Name: n, Command: "bolt", KeyHash: "kr" + n,
+			CreatedAt: now.Add(-time.Hour), RevokedAt: tp(now.Add(-time.Minute))})
+	}
+	return st
+}
+
+func renderRevoked(t *testing.T, names ...string) string {
+	t.Helper()
+	stubAccounts(t, map[string]string{})
+	now := time.Now()
+	return string(renderPage(revokedFixture(names...), pluginConfig{}, now))
+}
+
+func rowFor(t *testing.T, page, name string) string {
+	t.Helper()
+	for _, row := range strings.Split(page, "<tr")[1:] {
+		if strings.Contains(row, `<span class="name">`+name+`</span>`) {
+			return row[:strings.Index(row, "</tr>")]
+		}
+	}
+	t.Fatalf("no row for %s", name)
+	return ""
+}
+
+func TestRevokedRowHasDelete(t *testing.T) {
+	page := renderRevoked(t, "Old Mac")
+	row := rowFor(t, page, "Old Mac")
+	if !strings.Contains(row, `data-delete="dev_ra" data-name="Old Mac"`) {
+		t.Errorf("revoked row lacks the Delete button: %s", row)
+	}
+	if strings.Contains(row, "data-revoke") || strings.Contains(row, "data-reinvite") {
+		t.Errorf("revoked row still has Revoke or Re-invite")
+	}
+	if live := rowFor(t, page, "Live Box"); strings.Contains(live, "data-delete") {
+		t.Errorf("active row has a Delete button")
+	}
+}
+
+func TestDeleteAllLinkThreshold(t *testing.T) {
+	one := renderRevoked(t, "Old Mac")
+	if strings.Contains(one, "data-delete-revoked data-count") {
+		t.Errorf("Delete all revoked shows with one revoked device")
+	}
+	two := renderRevoked(t, "Old Mac", "Old PC")
+	if !strings.Contains(two, "data-delete-revoked data-count") || !strings.Contains(two, `data-count="2"`) {
+		t.Errorf("Delete all revoked missing or wrong count with two revoked devices")
+	}
+	if !strings.Contains(two, " · 2 revoked</div>") {
+		t.Errorf("counts text changed")
+	}
+}
+
+func TestDeleteConfirmCopy(t *testing.T) {
+	page := renderRevoked(t, "Old Mac")
+	for _, want := range []string{
+		`confirm('Delete "'+dl.dataset.name+'"? Its usage history is removed too. This can\'t be undone.')`,
+		`confirm('Delete '+da.dataset.count+' revoked devices? Their usage history is removed too. This can\'t be undone.')`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page JS lacks %s", want)
+		}
+	}
+}

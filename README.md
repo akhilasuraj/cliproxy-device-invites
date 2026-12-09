@@ -117,7 +117,7 @@ Daily totals (requests and input, output and cached tokens) are kept for 90 days
 
 ### Revoke and invite again
 
-Click **Revoke** on a device. Its next request gets `401 This device's access was revoked`. A key the plugin never issued gets `401 Unknown device key`. The revoked device stays in your list. To let that laptop back in, create a new invite. Or use the panel's **Re-invite** button: it gives the device a new key and keeps its name and usage history, and the old key stops working once the new link is used. The old key doesn't come back. Running the new invite on the same laptop with the same command name replaces the old block and key.
+Click **Revoke** on a device. Its next request gets `401 This device's access was revoked`. A key the plugin never issued gets `401 Unknown device key`. The revoked device stays in your list. To let that laptop back in, create a new invite. Or use the panel's **Re-invite** button: it gives the device a new key and keeps its name and usage history, and the old key stops working once the new link is used. The old key doesn't come back. Running the new invite on the same laptop with the same command name replaces the old block and key. A revoked device can be deleted for good with **Delete**, or all at once with **Delete all revoked**; its usage history goes too, and its name and command can be used again.
 
 ## Privacy
 

@@ -463,6 +463,16 @@ document.addEventListener('click',async e=>{
     if(!confirm('Revoke '+rv.dataset.name+'? Its key stops working right away. To use it again, invite it as a new device.'))return;
     rv.disabled=true;
     if(await post('devices/revoke',{id:rv.dataset.revoke},'devices-msg'))pull();else rv.disabled=false;return;}
+  const dl=e.target.closest('[data-delete]');
+  if(dl){
+    if(!confirm('Delete "'+dl.dataset.name+'"? Its usage history is removed too. This can\'t be undone.'))return;
+    dl.disabled=true;
+    if(await post('devices/delete',{id:dl.dataset.delete},'devices-msg'))pull();else dl.disabled=false;return;}
+  const da=e.target.closest('[data-delete-revoked]');
+  if(da){
+    if(!confirm('Delete '+da.dataset.count+' revoked devices? Their usage history is removed too. This can\'t be undone.'))return;
+    da.disabled=true;
+    if(await post('devices/delete-revoked',{},'devices-msg'))pull();else da.disabled=false;return;}
   const cn=e.target.closest('[data-cancel]');
   if(cn){cn.disabled=true;const id=cn.dataset.cancel;
     if(await post('invites/cancel',{id},'invite-msg')){if(ready&&ready.id===id)ready=null;renderReady();pull();}else cn.disabled=false;return;}
@@ -561,6 +571,7 @@ type pageData struct {
 	PublicURL, PublicHost string
 	Count                 int
 	CountsLine            string
+	RevokedCount          int
 	Rows                  []deviceRow
 	Pending, Recent       []inviteRow
 	Legend                []LegendEntry
@@ -577,7 +588,7 @@ var pageTabs = []struct{ Key, Label string }{
 var aboutTopics = []topic{
 	{"What it does", "Each device you invite gets its own key, made when its setup script runs. The device then uses Claude Code through this proxy with that key, and this page adds up each device's tokens so you can see how much it uses."},
 	{"Invite links", "A link works once and expires after 30 minutes. Opening it only shows the setup page, so link previews in chat apps don't use it up. The invite is used when the device downloads its setup script. The proxy keeps only a fingerprint (hash) of each link and key, so neither can be read back. That's why a new link is shown just once."},
-	{"How revoking works", "Revoke stops a device's key at once: its next request is refused with \"This device's access was revoked\". The files on the device stay but no longer work. To bring it back, invite it again as a new device. Re-invite, on a device that still works, makes a link that gives it a new key. The old key stops working once the new link is used, and the device keeps its name and usage history."},
+	{"How revoking works", "Revoke stops a device's key at once: its next request is refused with \"This device's access was revoked\". The files on the device stay but no longer work. To bring it back, invite it again as a new device. Re-invite, on a device that still works, makes a link that gives it a new key. The old key stops working once the new link is used, and the device keeps its name and usage history. A revoked device can be deleted for good with Delete, or all at once with Delete all revoked; its usage history goes too, and its name and command can be used again."},
 	{"Privacy", "Devices never see which account served them: the proxy removes the account's organisation ID from their responses, and this page names accounts only by letter (A, B, and so on). Only you see which letter is which account, below. Daily totals are kept for 90 days in devices.json in the plugin's data folder. The status line's figures come from Anthropic's rate-limit headers on requests that pass through the proxy anyway. When the account in use has no figures from the last 10 minutes, the plugin may call Anthropic's usage endpoint with that account's own token, at most once every 5 minutes per account. The plugin makes no other outside calls."},
 	{"Status line", "Claude Code on an invited device shows the pool's usage: which account is in use as a letter (for example Account: B), the 5-hour and weekly percentages with reset times, and the pool size (Pool: 3 accounts). No account emails or names reach the device. It needs Node.js 22 or newer on the device. Setup turns it on only when Node is found, and prints a message otherwise; install Node, then make a new invite or use Re-invite for that device (it keeps its name and history) to turn it on. Setup rewrites the device's settings file every time it runs, so hand edits to it are replaced. Devices set up before 0.2.0 need Re-invite to get it. If the proxy can't be reached it shows Proxy: offline, a reading from cache ends in ~, and a revoked device shows Device: access revoked."},
 }
@@ -709,6 +720,7 @@ func renderPage(st *State, cfg pluginConfig, now time.Time) []byte {
 		d.Rows = append(d.Rows, r)
 	}
 	d.Count = len(sums)
+	d.RevokedCount = revoked
 	var parts []string
 	for _, p := range []struct {
 		n    int
@@ -771,7 +783,7 @@ const appHTML = `<header class="bar"><div class="bar-inner"><div class="brand"><
 	`<p class="notice bad" id="devices-msg" role="alert" hidden></p>` +
 	`<div class="hero-wrap"><section class="hero" aria-label="Summary">` +
 	`<div class="stack"><span class="big">{{.Count}}</span><span class="sub">{{if eq .Count 1}}device{{else}}devices{{end}}</span></div>` +
-	`<div><div class="counts">{{.CountsLine}}</div><div class="chips">{{if .PublicURL}}<span class="chip"><span class="dot" aria-hidden="true"></span>Public address set</span><span class="chip">{{.PublicHost}}</span>{{else}}<span class="chip"><span class="dot off" aria-hidden="true"></span>No public address</span>{{end}}</div></div>` +
+	`<div><div class="counts">{{.CountsLine}}</div>{{if ge .RevokedCount 2}}<div class="chips"><button type="button" class="btn ghost small" data-delete-revoked data-count="{{.RevokedCount}}">Delete all revoked</button></div>{{end}}<div class="chips">{{if .PublicURL}}<span class="chip"><span class="dot" aria-hidden="true"></span>Public address set</span><span class="chip">{{.PublicHost}}</span>{{else}}<span class="chip"><span class="dot off" aria-hidden="true"></span>No public address</span>{{end}}</div></div>` +
 	`<button type="button" class="btn" data-goto="invite">＋ Invite a device</button>` +
 	`</section></div>` +
 	`<div class="table-wrap" role="region" aria-label="Devices"><table>` +
@@ -781,7 +793,7 @@ const appHTML = `<header class="bar"><div class="bar-inner"><div class="brand"><
 	`<td data-label="Last used">{{if .LastISO}}<time datetime="{{.LastISO}}" data-ago>{{.LastText}}</time>{{else}}<span class="meta">Not yet</span>{{end}}</td>` +
 	`<td data-label="This week">{{if .HasWeek}}<span><span class="num">{{.WeekText}}</span> tokens</span><span class="meter" aria-hidden="true"><i style="width:{{.WeekPct}}%"></i></span>{{if .TodayText}}<span class="meta">{{.TodayText}} today</span>{{end}}{{else}}<span class="meta">-</span>{{end}}</td>` +
 	`<td class="st" data-label="Status"><span class="pill {{.PillClass}}">{{.Status}}</span></td>` +
-	`<td class="act">{{if not .Revoked}}<span class="row-actions"><button type="button" class="btn ghost small" data-reinvite="{{.ID}}" data-name="{{.Name}}" data-command="{{.Command}}">Re-invite</button><button type="button" class="btn danger" data-revoke="{{.ID}}" data-name="{{.Name}}">Revoke</button></span>{{end}}</td>` +
+	`<td class="act">{{if not .Revoked}}<span class="row-actions"><button type="button" class="btn ghost small" data-reinvite="{{.ID}}" data-name="{{.Name}}" data-command="{{.Command}}">Re-invite</button><button type="button" class="btn danger" data-revoke="{{.ID}}" data-name="{{.Name}}">Revoke</button></span>{{else}}<span class="row-actions"><button type="button" class="btn danger small" data-delete="{{.ID}}" data-name="{{.Name}}">Delete</button></span>{{end}}</td>` +
 	`</tr>{{else}}<tr><td class="empty-row" colspan="5">No devices yet. Use Invite a device to add one.</td></tr>{{end}}` +
 	`</tbody></table></div></div>` +
 

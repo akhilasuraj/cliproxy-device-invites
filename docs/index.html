@@ -70,7 +70,7 @@
     {
       "@type": "Question",
       "name": "How quickly does revoking a device work?",
-      "acceptedAnswer": { "@type": "Answer", "text": "On its next request, which gets 401 This device's access was revoked. The device stays in your list so you can see what happened. To let it back in, send a new invite or use Re-invite." }
+      "acceptedAnswer": { "@type": "Answer", "text": "On its next request, which gets 401 This device's access was revoked. The device stays in your list so you can see what happened. To let it back in, send a new invite or use Re-invite. A revoked device can be deleted for good with Delete, or all at once with Delete all revoked; its usage history goes too, and its name and command can be used again." }
     },
     {
       "@type": "Question",
@@ -535,7 +535,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         <article class="card glass">
           <span class="icon t-pink" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg></span>
           <h3>Revoke with a click</h3>
-          <p>A revoked device's next request gets <code>401</code>. It stays in your list, and <strong>Re-invite</strong> gives it a new key while keeping its name and history.</p>
+          <p>A revoked device's next request gets <code>401</code>. It stays in your list, and <strong>Re-invite</strong> gives it a new key while keeping its name and history. A revoked device can be deleted for good with <strong>Delete</strong>, or all at once with <strong>Delete all revoked</strong>; its usage history goes too, and its name and command can be used again.</p>
         </article>
         <article class="card glass">
           <span class="icon t-mint" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
@@ -709,7 +709,7 @@ section { padding-block: clamp(2.5rem, 1.75rem + 3.5vw, 4.5rem); }
         </details>
         <details class="glass">
           <summary>How quickly does revoking a device work?</summary>
-          <p>On its next request, which gets <code>401 This device's access was revoked</code>. The device stays in your list so you can see what happened. To let it back in, send a new invite or use <strong>Re-invite</strong>.</p>
+          <p>On its next request, which gets <code>401 This device's access was revoked</code>. The device stays in your list so you can see what happened. To let it back in, send a new invite or use <strong>Re-invite</strong>. A revoked device can be deleted for good with <strong>Delete</strong>, or all at once with <strong>Delete all revoked</strong>; its usage history goes too, and its name and command can be used again.</p>
         </details>
         <details class="glass">
           <summary>Can a device tell which Claude account it used?</summary>
