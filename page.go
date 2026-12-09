@@ -129,6 +129,7 @@ tbody th,tbody td{background:var(--glass);padding:14px;text-align:left;vertical-
 tbody th{border-inline-start:1px solid var(--line);border-radius:24px 0 0 24px;font-weight:600}
 tbody td:last-child{border-inline-end:1px solid var(--line);border-radius:0 24px 24px 0;text-align:right}
 tbody tr.revoked th,tbody tr.revoked td{opacity:.55}
+tbody tr.revoked td.act{opacity:1}
 .name{display:block;overflow-wrap:anywhere}
 .meta{display:block;color:var(--muted);font-size:12.5px;font-weight:400}
 .num{font-variant-numeric:tabular-nums;font-weight:700}
