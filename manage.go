@@ -103,6 +103,8 @@ func managementRegistration() map[string]any {
 			route(http.MethodPost, "invites", "Create a single-use invite link."),
 			route(http.MethodPost, "invites/cancel", "Cancel a pending invite."),
 			route(http.MethodPost, "devices/revoke", "Revoke a device."),
+			route(http.MethodPost, "devices/delete", "Delete a revoked device."),
+			route(http.MethodPost, "devices/delete-revoked", "Delete every revoked device."),
 		},
 		"resources": []map[string]string{
 			res("/devices", pluginTitle, "Invite devices and see how each one uses the proxy."),
@@ -144,6 +146,8 @@ func actionError(err error) ([]byte, error) {
 		return jsonError(404, "That device doesn't exist.")
 	case errors.Is(err, ErrDeviceRevoked):
 		return jsonError(409, "That device was revoked. Invite it as a new device.")
+	case errors.Is(err, ErrDeviceActive):
+		return jsonError(409, "Revoke this device before deleting it.")
 	case errors.Is(err, ErrInviteUnknown):
 		return jsonError(404, "That invite doesn't exist.")
 	case errors.Is(err, ErrInviteUsed):
@@ -200,7 +204,7 @@ func handleManagement(raw []byte) ([]byte, error) {
 	switch route {
 	case "page":
 		want = http.MethodGet
-	case "invites", "invites/cancel", "devices/revoke":
+	case "invites", "invites/cancel", "devices/revoke", "devices/delete", "devices/delete-revoked":
 	default:
 		return jsonError(404, "Not found.")
 	}
@@ -248,6 +252,16 @@ func handleManagement(raw []byte) ([]byte, error) {
 		if err := st.CancelInvite(body.ID, now); err != nil {
 			return actionError(err)
 		}
+	case "devices/delete":
+		if err := st.DeleteDevice(body.ID); err != nil {
+			return actionError(err)
+		}
+	case "devices/delete-revoked":
+		n, err := st.DeleteRevoked()
+		if err != nil {
+			return actionError(err)
+		}
+		return jsonResponse(200, map[string]any{"ok": true, "deleted": n})
 	default: // devices/revoke
 		if err := st.Revoke(body.ID, now); err != nil {
 			return actionError(err)

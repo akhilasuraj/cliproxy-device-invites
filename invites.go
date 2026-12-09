@@ -16,6 +16,7 @@ var (
 	ErrInvalidCommand = errors.New("command must match ^[a-z][a-z0-9-]{0,31}$")
 	ErrDeviceUnknown  = errors.New("device not found")
 	ErrDeviceRevoked  = errors.New("device revoked")
+	ErrDeviceActive   = errors.New("device not revoked")
 )
 
 const (
@@ -234,4 +235,64 @@ func (s *Store) Revoke(deviceID string, now time.Time) error {
 		}
 		return nil
 	})
+}
+
+// DeleteDevice permanently removes a revoked device with its usage history and
+// invites. Labels are shared across devices and stay.
+func (s *Store) DeleteDevice(deviceID string) error {
+	return s.Update(func(st *State) error {
+		d := findDevice(st, deviceID)
+		if d == nil {
+			return ErrDeviceUnknown
+		}
+		if d.RevokedAt == nil {
+			return ErrDeviceActive
+		}
+		removeDevices(st, map[string]bool{deviceID: true})
+		return nil
+	})
+}
+
+// DeleteRevoked permanently removes every revoked device, as DeleteDevice does,
+// and returns how many went.
+func (s *Store) DeleteRevoked() (int, error) {
+	n := 0
+	err := s.Update(func(st *State) error {
+		ids := map[string]bool{}
+		for _, d := range st.Devices {
+			if d.RevokedAt != nil {
+				ids[d.ID] = true
+			}
+		}
+		n = len(ids)
+		removeDevices(st, ids)
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+func removeDevices(st *State, ids map[string]bool) {
+	if len(ids) == 0 {
+		return
+	}
+	devs := st.Devices[:0]
+	for _, d := range st.Devices {
+		if !ids[d.ID] {
+			devs = append(devs, d)
+		}
+	}
+	st.Devices = devs
+	invs := st.Invites[:0]
+	for _, v := range st.Invites {
+		if !ids[v.DeviceID] {
+			invs = append(invs, v)
+		}
+	}
+	st.Invites = invs
+	for id := range ids {
+		delete(st.Usage, id)
+	}
 }

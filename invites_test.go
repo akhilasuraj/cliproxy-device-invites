@@ -291,3 +291,133 @@ func TestInvitesSurviveReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func redeemNew(t *testing.T, s *Store, name, cmd string) Device {
+	t.Helper()
+	tok, _ := mustInvite(t, s, name, cmd, "")
+	d, _, err := s.Redeem(tok, "linux", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func TestDeleteDeviceRemovesEverything(t *testing.T) {
+	s := newTestStore(t)
+	d := redeemNew(t, s, "Mac", "bolt")
+	other := redeemNew(t, s, "Linux", "tux")
+	tok2, _ := mustInvite(t, s, "", "", d.ID) // used re-invite
+	if _, _, err := s.Redeem(tok2, "linux", t0); err != nil {
+		t.Fatal(err)
+	}
+	mustInvite(t, s, "", "", d.ID) // pending re-invite; cancelled by Revoke
+	_ = s.Update(func(st *State) error {
+		st.Usage[d.ID] = map[string]*DayUsage{"2026-12-05": {Requests: 1}, "2026-12-06": {Requests: 2}}
+		st.Usage[other.ID] = map[string]*DayUsage{"2026-12-06": {Requests: 7}}
+		st.Labels["a1"] = "A"
+		return nil
+	})
+	if err := s.Revoke(d.ID, t0); err != nil {
+		t.Fatal(err)
+	}
+	s.Read(func(st *State) {
+		n := 0
+		for _, v := range st.Invites {
+			if v.DeviceID == d.ID {
+				n++
+			}
+		}
+		if n < 2 {
+			t.Fatalf("setup: want 2 invites for the device, got %d", n)
+		}
+	})
+	if err := s.DeleteDevice(d.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.Read(func(st *State) {
+		if findDevice(st, d.ID) != nil || findDevice(st, other.ID) == nil || len(st.Devices) != 1 {
+			t.Fatalf("devices %+v", st.Devices)
+		}
+		if _, ok := st.Usage[d.ID]; ok {
+			t.Fatal("usage kept")
+		}
+		for _, v := range st.Invites {
+			if v.DeviceID == d.ID {
+				t.Fatalf("orphan invite %+v", v)
+			}
+		}
+		if st.Labels["a1"] != "A" || len(st.Labels) != 1 {
+			t.Fatalf("labels %v", st.Labels)
+		}
+		if st.Usage[other.ID]["2026-12-06"].Requests != 7 {
+			t.Fatal("other usage touched")
+		}
+	})
+}
+
+func TestDeleteDeviceRefusesActive(t *testing.T) {
+	s := newTestStore(t)
+	d := redeemNew(t, s, "Mac", "bolt")
+	if err := s.DeleteDevice(d.ID); !errors.Is(err, ErrDeviceActive) {
+		t.Fatalf("got %v", err)
+	}
+	s.Read(func(st *State) {
+		if findDevice(st, d.ID) == nil {
+			t.Fatal("device deleted")
+		}
+	})
+}
+
+func TestDeleteDeviceUnknown(t *testing.T) {
+	s := newTestStore(t)
+	if err := s.DeleteDevice("dev_nope"); !errors.Is(err, ErrDeviceUnknown) {
+		t.Fatalf("got %v", err)
+	}
+	d := redeemNew(t, s, "Mac", "bolt")
+	_ = s.Revoke(d.ID, t0)
+	if err := s.DeleteDevice(d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteDevice(d.ID); !errors.Is(err, ErrDeviceUnknown) {
+		t.Fatalf("second delete: %v", err)
+	}
+}
+
+func TestDeleteRevokedCounts(t *testing.T) {
+	s := newTestStore(t)
+	keep := redeemNew(t, s, "Keep", "keep")
+	for _, n := range []string{"a", "b", "c"} {
+		d := redeemNew(t, s, n, n)
+		if err := s.Revoke(d.ID, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := s.DeleteRevoked()
+	if err != nil || n != 3 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	s.Read(func(st *State) {
+		if len(st.Devices) != 1 || st.Devices[0].ID != keep.ID {
+			t.Fatalf("devices %+v", st.Devices)
+		}
+	})
+	if n, err := s.DeleteRevoked(); err != nil || n != 0 {
+		t.Fatalf("again: n=%d err=%v", n, err)
+	}
+}
+
+func TestDeletedNameReusable(t *testing.T) {
+	s := newTestStore(t)
+	d := redeemNew(t, s, "Laptop", "lap")
+	_ = s.Revoke(d.ID, t0)
+	if err := s.DeleteDevice(d.ID); err != nil {
+		t.Fatal(err)
+	}
+	tok, _, err := s.CreateInvite("Laptop", "lap", "", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Redeem(tok, "linux", t0); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -69,8 +69,8 @@ func TestRegisterRoutes(t *testing.T) {
 	for _, r := range env.Result.Routes {
 		got[r.Method+" "+r.Path] = true
 	}
-	want := []string{"GET " + mp + "page", "POST " + mp + "invites", "POST " + mp + "invites/cancel", "POST " + mp + "devices/revoke"}
-	if len(env.Result.Routes) != 4 {
+	want := []string{"GET " + mp + "page", "POST " + mp + "invites", "POST " + mp + "invites/cancel", "POST " + mp + "devices/revoke", "POST " + mp + "devices/delete", "POST " + mp + "devices/delete-revoked"}
+	if len(env.Result.Routes) != 6 {
 		t.Fatalf("routes: %v", env.Result.Routes)
 	}
 	for _, w := range want {
@@ -269,4 +269,45 @@ func hdr(h http.Header, k string) string {
 		return v[0]
 	}
 	return ""
+}
+
+func TestDeleteRoutes(t *testing.T) {
+	s := setupStore(t)
+	active, _ := enroll(t, s, "Active")
+	old, _ := enroll(t, s, "Old")
+	if r := callMgmt(t, "POST", mp+"devices/revoke", `{"id":"`+old.ID+`"}`); r.Status != 200 {
+		t.Fatalf("revoke %d %s", r.Status, r.Body)
+	}
+	r := callMgmt(t, "POST", mp+"devices/delete", `{"id":"`+active.ID+`"}`)
+	if r.Status != 409 || errMsg(t, r) != "Revoke this device before deleting it." {
+		t.Fatalf("active %d %s", r.Status, r.Body)
+	}
+	if r := callMgmt(t, "GET", mp+"devices/delete", ""); r.Status != 405 {
+		t.Fatalf("get %d", r.Status)
+	}
+	if r := callMgmt(t, "POST", mp+"devices/delete", `{"id":"`+old.ID+`"}`); r.Status != 200 || string(r.Body) != `{"ok":true}` {
+		t.Fatalf("revoked %d %s", r.Status, r.Body)
+	}
+	r = callMgmt(t, "POST", mp+"devices/delete", `{"id":"`+old.ID+`"}`)
+	if r.Status != 404 || errMsg(t, r) != "That device doesn't exist." {
+		t.Fatalf("again %d %s", r.Status, r.Body)
+	}
+	if r := callMgmt(t, "POST", mp+"devices/delete", `{"id":"dev_missing"}`); r.Status != 404 {
+		t.Fatalf("unknown %d", r.Status)
+	}
+	for _, n := range []string{"x", "y"} {
+		d, _ := enroll(t, s, n)
+		_ = s.Revoke(d.ID, t0)
+	}
+	if r := callMgmt(t, "GET", mp+"devices/delete-revoked", ""); r.Status != 405 {
+		t.Fatalf("get all %d", r.Status)
+	}
+	r = callMgmt(t, "POST", mp+"devices/delete-revoked", `{}`)
+	if r.Status != 200 || string(r.Body) != `{"deleted":2,"ok":true}` {
+		t.Fatalf("all %d %s", r.Status, r.Body)
+	}
+	r = callMgmt(t, "POST", mp+"devices/delete-revoked", `{}`)
+	if r.Status != 200 || !strings.Contains(string(r.Body), `"deleted":0`) {
+		t.Fatalf("none %d %s", r.Status, r.Body)
+	}
 }

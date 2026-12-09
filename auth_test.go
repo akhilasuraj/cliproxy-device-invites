@@ -217,3 +217,18 @@ func TestStoreTouchFlush(t *testing.T) {
 	// Flush when clean is a no-op, even if the file is gone.
 	_ = s.Flush()
 }
+
+func TestDeletedKeyIsUnknown(t *testing.T) {
+	s := setupStore(t)
+	d, key := enroll(t, s, "Laptop")
+	if err := s.Revoke(d.ID, t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteDevice(d.ID); err != nil {
+		t.Fatal(err)
+	}
+	r := callAuth(t, map[string][]string{"x-api-key": {key}})
+	if r.Authenticated || r.DenyStatusCode != 401 || r.DenyMessage != "Unknown device key" {
+		t.Fatalf("got %+v", r)
+	}
+}
